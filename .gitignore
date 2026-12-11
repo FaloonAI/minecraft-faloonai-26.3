@@ -1,0 +1,4 @@
+dist/*.mrpack
+docs/
+*.log
+*.tmp
