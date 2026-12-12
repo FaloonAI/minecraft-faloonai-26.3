@@ -14,7 +14,10 @@ param(
   [int]$MinMemMB = 4096,
   [int]$MaxMemMB = 6144,
   [switch]$DryRun,
-  [switch]$Launch
+  [switch]$Launch,
+  [string]$LauncherPath = "",
+  [string]$LauncherDataDir = "",
+  [string]$JavaPath = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -44,7 +47,18 @@ function Test-HttpsUrl([string]$Url) {
     $uri.Scheme -eq 'https' -and -not $uri.UserInfo
 }
 
+function Get-AbsoluteFileSystemPath([string]$Path) {
+  $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+}
+
 function Find-FreesmLauncher {
+  if ($LauncherPath) {
+    $path = Get-AbsoluteFileSystemPath $LauncherPath
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or [IO.Path]::GetExtension($path) -ne '.exe') {
+      throw "LauncherPath должен указывать на существующий файл FreesmLauncher.exe: $path"
+    }
+    return $path
+  }
   $candidates = @(
     "$env:LOCALAPPDATA\Programs\FreesmLauncher\FreesmLauncher.exe",
     "$env:ProgramFiles\FreesmLauncher\FreesmLauncher.exe",
@@ -57,11 +71,100 @@ function Find-FreesmLauncher {
   if ($command) { return $command.Source }
 }
 
+function Get-FreesmDataRoot([string]$Executable) {
+  if ($LauncherDataDir) { return Get-AbsoluteFileSystemPath $LauncherDataDir }
+  if ($env:FREESMLAUNCHER_DATA_DIR) { return Get-AbsoluteFileSystemPath $env:FREESMLAUNCHER_DATA_DIR }
+  $exeDir = Split-Path -LiteralPath $Executable
+  $portableData = Join-Path $exeDir 'UserData'
+  if (Test-Path -LiteralPath $portableData -PathType Container) { return $portableData }
+  if (Test-Path -LiteralPath (Join-Path $exeDir 'portable.txt') -PathType Leaf) { return $exeDir }
+  return Join-Path $env:APPDATA 'FreesmLauncher'
+}
+
+function Read-FreesmSettings([string]$Root) {
+  $settings = @{}
+  $config = Join-Path $Root 'freesmlauncher.cfg'
+  if (Test-Path -LiteralPath $config -PathType Leaf) {
+    foreach ($line in (Get-Content -LiteralPath $config -Encoding UTF8)) {
+      if ($line -match '^\s*(InstanceDir|JavaPath)\s*=\s*(.*?)\s*$') {
+        $key = $Matches[1]
+        $value = $Matches[2].Trim('"')
+        if ($value -notmatch '^\\\\[^\\]') { $value = $value.Replace('\\', '\') }
+        $settings[$key] = $value
+      }
+    }
+  }
+  return $settings
+}
+
+function Resolve-FreesmPath([string]$Root, [string]$Path) {
+  if (-not [IO.Path]::IsPathRooted($Path)) { $Path = Join-Path $Root $Path }
+  return Get-AbsoluteFileSystemPath $Path
+}
+
+function Test-CompatibleJava([string]$Executable) {
+  $process = New-Object System.Diagnostics.Process
+  try {
+    $process.StartInfo.FileName = $Executable
+    $process.StartInfo.Arguments = '-XX:+UseZGC -version'
+    $process.StartInfo.UseShellExecute = $false
+    $process.StartInfo.RedirectStandardOutput = $true
+    $process.StartInfo.RedirectStandardError = $true
+    $process.StartInfo.CreateNoWindow = $true
+    [void]$process.Start()
+    $stdout = $process.StandardOutput.ReadToEndAsync()
+    $stderr = $process.StandardError.ReadToEndAsync()
+    if (-not $process.WaitForExit(15000)) {
+      $process.Kill()
+      return $false
+    }
+    $versionOutput = $stdout.GetAwaiter().GetResult() + "`n" + $stderr.GetAwaiter().GetResult()
+    return $process.ExitCode -eq 0 -and $versionOutput -match '(?m)^\s*(?:openjdk|java) version "(\d+)(?:[.+"-])' -and [int]$Matches[1] -ge 25
+  } catch {
+    Write-Verbose "Ошибка проверки Java ($Executable): $($_.Exception.Message)"
+    return $false
+  } finally {
+    $process.Dispose()
+  }
+}
+
+function Find-CompatibleJava([string]$Root, [string]$ConfiguredPath) {
+  $candidates = if ($JavaPath) {
+    Get-AbsoluteFileSystemPath $JavaPath
+  } else {
+    if ($ConfiguredPath) {
+      if ($ConfiguredPath -in @('java', 'java.exe', 'javaw', 'javaw.exe')) {
+        Get-Command java.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+      } else {
+        Resolve-FreesmPath $Root $ConfiguredPath
+      }
+    }
+    $managedRoot = Join-Path $Root 'java'
+    if (Test-Path -LiteralPath $managedRoot -PathType Container) {
+      Get-ChildItem -LiteralPath $managedRoot -Directory | ForEach-Object { Join-Path $_.FullName 'bin\java.exe' }
+    }
+    if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\java.exe' }
+    Get-Command java.exe -All -CommandType Application -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+  }
+  foreach ($candidate in ($candidates | Select-Object -Unique)) {
+    if ([IO.Path]::GetFileName($candidate) -eq 'javaw.exe') {
+      $candidate = Join-Path (Split-Path -LiteralPath $candidate) 'java.exe'
+    }
+    if ([IO.Path]::GetExtension($candidate) -eq '.exe' -and (Test-Path -LiteralPath $candidate -PathType Leaf) -and
+        (Test-CompatibleJava $candidate)) {
+      return $candidate
+    }
+  }
+  if ($JavaPath) { throw "JavaPath '$JavaPath' не прошёл проверку Java 25+ с поддержкой ZGC." }
+  throw "Java 25+ с поддержкой ZGC не найдена. Установите Java через Freesm или укажите -JavaPath с путём к java.exe."
+}
+
 function Save-WebFile([string]$Url, [string]$Destination) {
   Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Destination -TimeoutSec 120
 }
 
 Assert-WindowsPathPart $InstanceName
+if ($InstanceName -eq '.faloonai') { throw "Имя .faloonai зарезервировано для файлов установщика." }
 $defaultPackUrl = "https://github.com/FaloonAI/minecraft-faloonai-26.3/releases/latest/download/FaloonAI-VanillaPlus-26.3.mrpack"
 if (-not $PackUrl -and -not $PackPath -and $PSScriptRoot) {
   $localCandidate = Join-Path (Split-Path $PSScriptRoot -Parent) "dist\FaloonAI-VanillaPlus-26.3.mrpack"
@@ -161,13 +264,26 @@ try {
   }
   Write-Host "Найден: $launcherExe" -ForegroundColor Green
 
-  $launcherRoot = Join-Path $env:APPDATA "FreesmLauncher"
-  $instancesRoot = Join-Path $launcherRoot "instances"
+  $launcherRoot = Get-FreesmDataRoot $launcherExe
+  $settings = Read-FreesmSettings $launcherRoot
+  $instancesRoot = if ($settings.InstanceDir) {
+    Resolve-FreesmPath $launcherRoot $settings.InstanceDir
+  } else {
+    Join-Path $launcherRoot 'instances'
+  }
+  $javaConfig = ""
+  if ($Launch -or $JavaPath) {
+    $javaExe = Find-CompatibleJava $launcherRoot $settings.JavaPath
+    Write-Host "Java проверена: $javaExe" -ForegroundColor Green
+    $javaIniPath = $javaExe.Replace([char]92, [char]47)
+    $javaConfig = "`nOverrideJavaLocation=true`nAutomaticJava=false`n" + ('JavaPath="{0}"' -f $javaIniPath)
+  }
+  $workRoot = Join-Path $instancesRoot '.faloonai'
   $instDir = Join-Path $instancesRoot $InstanceName
   $installId = [guid]::NewGuid().ToString("N")
-  $stageDir = Join-Path $launcherRoot ".faloonai-staging-$installId"
+  $stageDir = Join-Path $workRoot "staging-$installId"
   $mcDir = Join-Path $stageDir "minecraft"
-  New-Item -ItemType Directory -Path $mcDir -Force | Out-Null
+  [void][IO.Directory]::CreateDirectory($mcDir)
 
   Write-Host "[3/5] Скачивание файлов ($($files.Count) шт.) с проверкой SHA-512..." -ForegroundColor Cyan
   $i = 0
@@ -175,7 +291,7 @@ try {
     $i++
     $relPath = $file.path -replace '/', '\'
     $destPath = Join-Path $mcDir $relPath
-    New-Item -ItemType Directory -Path (Split-Path $destPath -Parent) -Force | Out-Null
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destPath))
     Write-Progress -Activity "Скачивание модпака" -Status "[$i/$($files.Count)] $relPath" -PercentComplete ([int](100 * $i / $files.Count))
     $verified = $false
     foreach ($url in $file.downloads) {
@@ -253,15 +369,14 @@ MinMemAlloc=$MinMemMB
 MaxMemAlloc=$MaxMemMB
 OverrideJavaArgs=true
 JvmArgs=-XX:+UseZGC -XX:+AlwaysPreTouch
-name=$InstanceName
+name=$InstanceName$javaConfig
 "@
   [System.IO.File]::WriteAllText((Join-Path $stageDir "instance.cfg"), $instanceCfg, (New-Object System.Text.UTF8Encoding($false)))
 
-  New-Item -ItemType Directory -Path $instancesRoot -Force | Out-Null
   $backupDir = $null
   if (Test-Path -LiteralPath $instDir -PathType Container) {
     $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
-    $backupDir = Join-Path $launcherRoot "${InstanceName}_backup_${stamp}_${installId}"
+    $backupDir = Join-Path $workRoot "${InstanceName}_backup_${stamp}_${installId}"
     [IO.Directory]::Move($instDir, $backupDir)
     Write-Host "Резервная копия: $backupDir" -ForegroundColor Yellow
   }
@@ -276,7 +391,9 @@ name=$InstanceName
 
   Write-Host "Готово! Экземпляр '$InstanceName' установлен в: $instDir" -ForegroundColor Green
   if ($Launch) {
-    Start-Process -FilePath $launcherExe -ArgumentList ('--launch "{0}"' -f $InstanceName)
+    $launchArguments = '--launch="{0}"' -f $InstanceName
+    if ($LauncherDataDir) { $launchArguments += ' --dir="{0}"' -f $launcherRoot.Replace([char]92, [char]47) }
+    Start-Process -FilePath $launcherExe -ArgumentList $launchArguments -WorkingDirectory (Split-Path -LiteralPath $launcherExe)
   }
 } finally {
   Write-Progress -Activity "Скачивание модпака" -Completed

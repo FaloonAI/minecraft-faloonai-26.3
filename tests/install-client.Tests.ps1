@@ -1,0 +1,149 @@
+param([string]$JavaExe = (Join-Path $env:JAVA_HOME 'bin\java.exe'))
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$installer = Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\install-client.ps1'
+$testRoot = Join-Path ([IO.Path]::GetTempPath()) ('faloonai-ci-' + [guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($testRoot)
+$originalAppData = $env:APPDATA
+$originalDataRoot = $env:FREESMLAUNCHER_DATA_DIR
+
+function Assert-True([bool]$Condition, [string]$Message) {
+  if (-not $Condition) { throw $Message }
+}
+
+function Assert-InstallFailure([hashtable]$Parameters, [string]$Expected) {
+  try {
+    & $installer @Parameters
+  } catch {
+    if ($_.Exception.Message -like $Expected) { return }
+    throw
+  }
+  throw "Expected installer failure matching $Expected"
+}
+
+function Invoke-WebRequest {
+  param([switch]$UseBasicParsing, [string]$Uri, [string]$OutFile, [int]$TimeoutSec)
+  $requestedUrls.Add($Uri)
+  switch ($Uri) {
+    'https://test.invalid/mirror' { [IO.File]::WriteAllText($OutFile, $payload) }
+    'https://test.invalid/primary' { [IO.File]::WriteAllText($OutFile, 'corrupt') }
+    default { throw "Unexpected network access: $Uri" }
+  }
+}
+
+function Start-Process {
+  param([string]$FilePath, [string]$ArgumentList, [string]$WorkingDirectory)
+  $launches.Add(@{ File = $FilePath; Arguments = $ArgumentList; Directory = $WorkingDirectory })
+}
+
+function New-TestPack([string]$Name, [string]$FilePath, [string[]]$Urls) {
+  $archiveDir = Join-Path $testRoot "$Name-source"
+  [void][IO.Directory]::CreateDirectory((Join-Path $archiveDir 'overrides'))
+  [void][IO.Directory]::CreateDirectory((Join-Path $archiveDir 'client-overrides'))
+  Set-Content -LiteralPath (Join-Path $archiveDir 'overrides\options.txt') -Value 'base'
+  Set-Content -LiteralPath (Join-Path $archiveDir 'client-overrides\options.txt') -Value 'client'
+  $index = @{
+    formatVersion = 1
+    game = 'minecraft'
+    name = 'Test Pack'
+    versionId = '1'
+    dependencies = @{ minecraft = '26.3'; 'fabric-loader' = '0.20.1' }
+    files = @(
+      @{ path = $FilePath; hashes = @{ sha512 = $hash }; downloads = $Urls },
+      @{ path = 'mods/server.jar'; env = @{ client = 'unsupported' } }
+    )
+  }
+  $index | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $archiveDir 'modrinth.index.json') -Encoding UTF8
+  $pack = Join-Path $testRoot "$Name.mrpack"
+  [IO.Compression.ZipFile]::CreateFromDirectory($archiveDir, $pack)
+  return $pack
+}
+
+try {
+  $env:APPDATA = Join-Path $testRoot 'default profile'
+  $env:FREESMLAUNCHER_DATA_DIR = $null
+  $payload = 'verified test download'
+  $payloadFile = Join-Path $testRoot 'payload.txt'
+  [IO.File]::WriteAllText($payloadFile, $payload)
+  $hash = (Get-FileHash -LiteralPath $payloadFile -Algorithm SHA512).Hash
+  $requestedUrls = [Collections.Generic.List[string]]::new()
+  $launches = [Collections.Generic.List[hashtable]]::new()
+
+  $launcherDir = Join-Path $testRoot 'Freesm portable'
+  $portableRoot = Join-Path $launcherDir 'UserData'
+  [void][IO.Directory]::CreateDirectory($portableRoot)
+  $launcher = Join-Path $launcherDir 'FreesmLauncher.exe'
+  [IO.File]::WriteAllText($launcher, 'launcher stub')
+  $dataRoot = Join-Path $testRoot 'custom data'
+  [void][IO.Directory]::CreateDirectory($dataRoot)
+  $instances = Join-Path $testRoot 'custom instances'
+  $config = Join-Path $dataRoot 'freesmlauncher.cfg'
+  $configuredJavaPath = ([IO.Path]::GetFullPath($JavaExe)).Replace([char]92, [char]47)
+  Set-Content -LiteralPath $config -Encoding UTF8 -Value @(
+    ('InstanceDir="{0}"' -f $instances.Replace([char]92, [char]47)),
+    ('JavaPath="{0}"' -f $configuredJavaPath)
+  )
+
+  $pack = New-TestPack 'valid' 'mods/test.jar' @('https://test.invalid/primary','https://test.invalid/mirror')
+  $badHash = New-TestPack 'corrupt' 'mods/test.jar' @('https://test.invalid/primary')
+  $badPath = New-TestPack 'invalid' '../outside.jar' @('https://test.invalid/mirror')
+  $common = @{ LauncherPath = $launcher; LauncherDataDir = $dataRoot; InstanceName = 'CI test' }
+
+  $source = [IO.File]::ReadAllText($installer)
+  & ([scriptblock]::Create(([char]0xFEFF + $source).TrimStart([char]0xFEFF))) -PackPath $pack -DryRun
+  Assert-True ($requestedUrls.Count -eq 0) 'DryRun downloaded dependencies'
+
+  Assert-InstallFailure ($common + @{ PackPath = $badPath }) "*'..'*"
+  Assert-True ($requestedUrls.Count -eq 0) 'Invalid index started downloading files'
+
+  $env:FREESMLAUNCHER_DATA_DIR = Join-Path $testRoot 'lower priority data'
+  & $installer @common -PackPath $pack -Launch
+  $env:FREESMLAUNCHER_DATA_DIR = $null
+  $instance = Join-Path $instances 'CI test'
+  $game = Join-Path $instance 'minecraft'
+  $verified = Get-Content -LiteralPath (Join-Path $game 'mods\test.jar')
+  Assert-True ($verified -eq $payload) 'Verified mirror file is missing'
+  Assert-True ((Get-Content -LiteralPath (Join-Path $game 'options.txt')) -eq 'client') 'Client override did not win'
+  Assert-True ($requestedUrls.Count -eq 2) 'Expected primary and mirror requests only'
+  $instanceConfig = Get-Content -LiteralPath (Join-Path $instance 'instance.cfg')
+  Assert-True ($instanceConfig -contains ('JavaPath="{0}"' -f $configuredJavaPath)) 'Checked Java was not written to the instance'
+  Assert-True ($instanceConfig -contains 'AutomaticJava=false') 'Freesm can replace checked Java'
+  $launchArgs = '--launch="CI test" --dir="{0}"' -f $dataRoot.Replace([char]92, [char]47)
+  Assert-True ($launches.Count -eq 1 -and $launches[0].File -eq $launcher -and
+    $launches[0].Arguments -eq $launchArgs -and $launches[0].Directory -eq $launcherDir) 'Incorrect Freesm invocation'
+
+  $save = Join-Path $game 'test-world.txt'
+  Set-Content -LiteralPath $save -Value 'keep me'
+  Assert-InstallFailure ($common + @{ PackPath = $pack; Launch = $true; JavaPath = "$env:SystemRoot\System32\where.exe" }) 'JavaPath *ZGC*'
+  Assert-True ($launches.Count -eq 1 -and $requestedUrls.Count -eq 2) 'Invalid Java triggered a launch or download'
+  Assert-InstallFailure ($common + @{ PackPath = $badHash }) '*mods\test.jar*'
+  Assert-True ((Get-Content -LiteralPath $save) -eq 'keep me') 'Failed download modified the existing profile'
+
+  & $installer @common -PackPath $pack
+  $backups = @(Get-ChildItem -LiteralPath (Join-Path $instances '.faloonai') -Directory -Force)
+  Assert-True ($backups.Count -eq 1) 'Expected one backup and no staging directories'
+  Assert-True ((Get-Content -LiteralPath (Join-Path $backups[0].FullName 'minecraft\test-world.txt')) -eq 'keep me') 'Backup lost the existing profile'
+
+  Set-Content -LiteralPath (Join-Path $portableRoot 'freesmlauncher.cfg') -Value 'InstanceDir=Relative Instances'
+  & $installer -PackPath $pack -LauncherPath $launcher
+  Assert-True (Test-Path -LiteralPath (Join-Path $portableRoot 'Relative Instances\FaloonAI 26.3\instance.cfg')) 'Portable UserData or relative InstanceDir ignored'
+
+  $env:FREESMLAUNCHER_DATA_DIR = Join-Path $testRoot 'environment data'
+  & $installer -PackPath $pack -LauncherPath $launcher
+  Assert-True (Test-Path -LiteralPath (Join-Path $env:FREESMLAUNCHER_DATA_DIR 'instances\FaloonAI 26.3\instance.cfg')) 'Freesm data directory environment variable ignored'
+  $env:FREESMLAUNCHER_DATA_DIR = $null
+  $legacyPortableDir = Join-Path $testRoot 'legacy portable'
+  [void][IO.Directory]::CreateDirectory($legacyPortableDir)
+  [IO.File]::WriteAllText((Join-Path $legacyPortableDir 'portable.txt'), '')
+  $legacyLauncher = Join-Path $legacyPortableDir 'FreesmLauncher.exe'
+  [IO.File]::WriteAllText($legacyLauncher, 'launcher stub')
+  & $installer -PackPath $pack -LauncherPath $legacyLauncher
+  Assert-True (Test-Path -LiteralPath (Join-Path $legacyPortableDir 'instances\FaloonAI 26.3\instance.cfg')) 'Portable marker ignored'
+  Write-Host 'Installer checks passed.'
+} finally {
+  $env:APPDATA = $originalAppData
+  $env:FREESMLAUNCHER_DATA_DIR = $originalDataRoot
+  # The root is a dedicated GUID directory created under this process's temporary directory.
+  [IO.Directory]::Delete($testRoot, $true)
+}

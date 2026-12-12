@@ -16,9 +16,25 @@ $source = Invoke-RestMethod 'https://raw.githubusercontent.com/FaloonAI/minecraf
 3. Загрузит 59 модов с Modrinth CDN с проверкой контрольных сумм `SHA-512`.
 4. Установит конфигурации, ресурс-паки, шейдерпак и настроит память и JVM-аргументы (`4096–6144 МБ`, `-XX:+UseZGC -XX:+AlwaysPreTouch`).
 
-При повторной установке предыдущий экземпляр целиком сохраняется в папке резервной копии в `%APPDATA%\FreesmLauncher`. Миры и личные настройки остаются в этой копии.
+При повторной установке предыдущий экземпляр целиком сохраняется в подпапке `.faloonai` внутри каталога экземпляров. Миры и личные настройки остаются в этой копии.
 
 Чтобы проверить архив и индекс без установки и скачивания модов, добавьте `-DryRun` в конец последней строки команды или запустите `.\install-client.ps1 -DryRun`.
+
+### Нестандартные пути Freesm и запуск игры
+
+```powershell
+.\install-client.ps1 -LauncherPath 'D:\Freesm Portable\FreesmLauncher.exe' -LauncherDataDir 'D:\Freesm Data' -Launch -JavaPath 'D:\Java\jdk-25\bin\java.exe'
+```
+
+- `-LauncherPath` задаёт путь к FreesmLauncher.exe. Для portable-версии скрипт ищет рядом с ним `UserData` или `portable.txt`.
+- `-LauncherDataDir` задаёт каталог данных лаунчера и передаётся Freesm как `--dir` при запуске. Без параметра скрипт учитывает `FREESMLAUNCHER_DATA_DIR`, portable-версию и обычный каталог `%APPDATA%\FreesmLauncher`. Каталог экземпляров берётся из `InstanceDir` в `freesmlauncher.cfg`, по умолчанию это `instances` внутри каталога данных.
+- `-Launch` требует Java 25 или новее с рабочим ZGC. Скрипт проверяет Java из настроек Freesm, его каталога `java`, `JAVA_HOME` и `PATH`, затем закрепляет рабочий путь в новом экземпляре. `-JavaPath` позволяет указать конкретный `java.exe` и проверяет его также при установке без `-Launch`.
+
+GitHub Actions запускает проверки установщика на Windows PowerShell 5.1 и PowerShell 7 при push и pull request. Для локального запуска укажи путь к Java 25:
+
+```powershell
+.\tests\install-client.Tests.ps1 -JavaExe 'D:\Java\jdk-25\bin\java.exe'
+```
 
 ## Ручная установка
 
