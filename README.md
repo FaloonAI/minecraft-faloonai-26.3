@@ -6,7 +6,7 @@
 
 [![Minecraft](https://img.shields.io/badge/Minecraft-26.3-62B47A?style=for-the-badge&logo=minecraft&logoColor=white)](https://www.minecraft.net/)
 [![Fabric Loader](https://img.shields.io/badge/Fabric_Loader-0.20.1-DBD0B4?style=for-the-badge)](https://fabricmc.net/)
-[![Java](https://img.shields.io/badge/Java-25%2B_ZGC-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://adoptium.net/)
+[![Java](https://img.shields.io/badge/Java-25%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://adoptium.net/)
 [![Client Installer CI](https://img.shields.io/github/actions/workflow/status/FaloonAI/minecraft-faloonai-26.3/installer.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/FaloonAI/minecraft-faloonai-26.3/actions/workflows/installer.yml)
 [![Latest Release](https://img.shields.io/github/v/release/FaloonAI/minecraft-faloonai-26.3?style=for-the-badge&label=Release&color=blue)](https://github.com/FaloonAI/minecraft-faloonai-26.3/releases/latest)
 
@@ -22,7 +22,7 @@
 | 🏔️ **Дальний горизонт** | `Distant Horizons 3.4.1` + `Chunksmith 5.1.0` | LOD-отрисовка далеко за пределами дальности прогрузки сервера |
 | 🧩 **Vanilla+ QoL** | `AppleSkin`, `Jade`, `Mouse Tweaks`, `ShulkerBoxTooltip`, `Better Statistics Screen`, `Chat Heads`, `Not Enough Animations`, `Sound Physics Remastered`, `BetterF3` | Удобный инвентарь, статистика, чат, подсказки, анимации, объёмный звук и читаемый `F3` |
 | 🎨 **Визуал и шейдеры** | `Default Dark Mode`, `Fresh Animations`, `MakeUp – Ultra Fast 9.6b` *(пресет под RX 580, выкл. по умолчанию)*, `Mellow 3.5.1`, `Complementary Reimagined` | Тёмный интерфейс, живые анимации мобов и лёгкие шейдеры на выбор |
-| 🧠 **Память и JVM** | `4096–6144 МБ`, `-XX:+UseZGC -XX:+AlwaysPreTouch` (Java 25+) | Плавный frametime без микролагов от сборщика мусора |
+| 🧠 **Память и JVM** | `4096–6144 МБ`, `G1GC` по умолчанию (`-GcMode ZGC` опционально, Java 25+) | Стабильная работа и плавный frametime без вылетов `jvm.dll` |
 
 ---
 
@@ -71,7 +71,9 @@ $source = Invoke-RestMethod 'https://raw.githubusercontent.com/FaloonAI/minecraf
 
 - `-LauncherPath` — путь к `FreesmLauncher.exe` (для portable-версии учитываются `UserData` и `portable.txt`).
 - `-LauncherDataDir` — каталог данных лаунчера (передаётся как `--dir`; также поддерживается `FREESMLAUNCHER_DATA_DIR`).
-- `-JavaPath` — явный путь к `java.exe` (проверяется Java 25+ с поддержкой ZGC).
+- `-JavaPath` — явный путь к `java.exe` (проверяется Java 25+).
+- `-GcMode` — режим сборщика мусора: `G1GC` (по умолчанию, максимальная стабильность), `ZGC` (`-XX:+UseZGC -XX:+AlwaysPreTouch`) или `Default` (без переопределения флагов).
+- `-JvmArgs` — произвольные аргументы JVM одной строкой (переопределяют `-GcMode`).
 - `-PreserveOptions` — принудительно сохранить `options.txt` без интерактивного вопроса.
 - `-HardwareProfile` — профиль железа: `Auto`, `Low` (2–4 ГБ RAM, DH 64, Mellow), `Balanced` (4–6 ГБ RAM, DH 128, MakeUp) или `High` (4–8 ГБ RAM, DH 192, Complementary).
 - `-Launch` — сразу запустить игру после установки.

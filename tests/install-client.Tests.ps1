@@ -133,7 +133,7 @@ try {
 
   $save = Join-Path $game 'test-world.txt'
   Set-Content -LiteralPath $save -Value 'keep me'
-  Assert-InstallFailure ($common + @{ PackPath = $pack; Launch = $true; JavaPath = "$env:SystemRoot\System32\where.exe" }) 'JavaPath *ZGC*'
+  Assert-InstallFailure ($common + @{ PackPath = $pack; Launch = $true; JavaPath = "$env:SystemRoot\System32\where.exe" }) 'JavaPath *Java 25*'
   Assert-True ($launches.Count -eq 1 -and $requestedUrls.Count -eq 2) 'Invalid Java triggered a launch or download'
   Assert-InstallFailure ($common + @{ PackPath = $badHash }) '*mods\test.jar*'
   Assert-True ((Get-Content -LiteralPath $save) -eq 'keep me') 'Failed download modified the existing profile'
@@ -227,6 +227,22 @@ try {
     $bytes = [IO.File]::ReadAllBytes((Join-Path $hwMcDir $noBomFile))
     Assert-True (-not ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)) "Unexpected UTF-8 BOM in $noBomFile"
   }
+
+  # Verify GcMode (default G1GC, ZGC, Default) and custom JvmArgs
+  Assert-True ($hwCfg -contains 'OverrideJavaArgs=true') 'Default GcMode did not enable OverrideJavaArgs'
+  Assert-True (($hwCfg | Where-Object { $_ -like 'JvmArgs=-XX:+UseG1GC*' }).Count -eq 1) 'Default GcMode did not write G1GC args'
+
+  & $installer @common -PackPath $pack -GcMode ZGC
+  $zgcCfg = Get-Content -LiteralPath (Join-Path $instance 'instance.cfg')
+  Assert-True ($zgcCfg -contains 'OverrideJavaArgs=true' -and $zgcCfg -contains 'JvmArgs=-XX:+UseZGC -XX:+AlwaysPreTouch') 'GcMode ZGC did not write ZGC args'
+
+  & $installer @common -PackPath $pack -GcMode Default
+  $defCfg = Get-Content -LiteralPath (Join-Path $instance 'instance.cfg')
+  Assert-True ($defCfg -contains 'OverrideJavaArgs=false' -and ($defCfg | Where-Object { $_ -like 'JvmArgs=*' }).Count -eq 0) 'GcMode Default should not write JvmArgs'
+
+  & $installer @common -PackPath $pack -JvmArgs '-XX:+UseG1GC -Xmx6G'
+  $customCfg = Get-Content -LiteralPath (Join-Path $instance 'instance.cfg')
+  Assert-True ($customCfg -contains 'OverrideJavaArgs=true' -and $customCfg -contains 'JvmArgs=-XX:+UseG1GC -Xmx6G') 'Custom JvmArgs did not override GcMode'
 
   Write-Host 'Installer checks passed.'
 } finally {

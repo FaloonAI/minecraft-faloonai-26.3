@@ -21,7 +21,10 @@ param(
   [string]$JavaPath = "",
   [string]$LwjglVersion = "3.4.3",
   [ValidateSet('Auto', 'Low', 'Balanced', 'High')]
-  [string]$HardwareProfile = "Balanced"
+  [string]$HardwareProfile = "Balanced",
+  [ValidateSet('G1GC', 'ZGC', 'Default')]
+  [string]$GcMode = "G1GC",
+  [string]$JvmArgs = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -251,11 +254,34 @@ function Resolve-FreesmPath([string]$Root, [string]$Path) {
   return Get-AbsoluteFileSystemPath $Path
 }
 
+function Resolve-InstanceJvmArgs([string]$Mode, [string]$CustomJvmArgs) {
+  if (-not [string]::IsNullOrWhiteSpace($CustomJvmArgs)) {
+    return @{ Override = $true; Args = $CustomJvmArgs.Trim() }
+  }
+  switch ($Mode) {
+    'G1GC' {
+      return @{
+        Override = $true
+        Args     = '-XX:+UseG1GC -XX:+UnlockExperimentalVMOptions -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=50 -XX:G1HeapRegionSize=32M'
+      }
+    }
+    'ZGC' {
+      return @{
+        Override = $true
+        Args     = '-XX:+UseZGC -XX:+AlwaysPreTouch'
+      }
+    }
+    'Default' {
+      return @{ Override = $false; Args = '' }
+    }
+  }
+}
+
 function Test-CompatibleJava([string]$Executable) {
   $process = New-Object System.Diagnostics.Process
   try {
     $process.StartInfo.FileName = $Executable
-    $process.StartInfo.Arguments = '-XX:+UseZGC -version'
+    $process.StartInfo.Arguments = if ($GcMode -eq 'ZGC') { '-XX:+UseZGC -version' } else { '-version' }
     $process.StartInfo.UseShellExecute = $false
     $process.StartInfo.RedirectStandardOutput = $true
     $process.StartInfo.RedirectStandardError = $true
@@ -304,8 +330,8 @@ function Find-CompatibleJava([string]$Root, [string]$ConfiguredPath) {
       return $candidate
     }
   }
-  if ($JavaPath) { throw "JavaPath '$JavaPath' не прошёл проверку Java 25+ с поддержкой ZGC." }
-  throw "Java 25+ с поддержкой ZGC не найдена. Установите Java через Freesm или укажите -JavaPath с путём к java.exe."
+  if ($JavaPath) { throw "JavaPath '$JavaPath' не прошёл проверку Java 25+." }
+  throw "Java 25+ не найдена. Установите Java через Freesm или укажите -JavaPath с путём к java.exe."
 }
 
 function Save-WebFile([string]$Url, [string]$Destination, [int]$MaxAttempts = 4) {
@@ -626,17 +652,21 @@ try {
     throw "Требуется 0 < MinMemMB <= MaxMemMB."
   }
 
-  $instanceCfg = @"
-[General]
-ConfigVersion=1.3
-InstanceType=OneSix
-OverrideMemory=true
-MinMemAlloc=$MinMemMB
-MaxMemAlloc=$MaxMemMB
-OverrideJavaArgs=true
-JvmArgs=-XX:+UseZGC -XX:+AlwaysPreTouch
-name=$InstanceName$javaConfig
-"@
+  $jvmConfig = Resolve-InstanceJvmArgs -Mode $GcMode -CustomJvmArgs $JvmArgs
+  $cfgLines = @(
+    '[General]'
+    'ConfigVersion=1.3'
+    'InstanceType=OneSix'
+    'OverrideMemory=true'
+    "MinMemAlloc=$MinMemMB"
+    "MaxMemAlloc=$MaxMemMB"
+    ("OverrideJavaArgs={0}" -f $jvmConfig.Override.ToString().ToLowerInvariant())
+  )
+  if ($jvmConfig.Override) {
+    $cfgLines += "JvmArgs=$($jvmConfig.Args)"
+  }
+  $instanceCfg = ($cfgLines -join "`r`n") + "`r`ndefault_name_placeholder$javaConfig"
+  $instanceCfg = $instanceCfg.Replace("default_name_placeholder", "name=$InstanceName")
   [System.IO.File]::WriteAllText((Join-Path $stageDir "instance.cfg"), $instanceCfg, (New-Object System.Text.UTF8Encoding($false)))
 
   $backupDir = $null
