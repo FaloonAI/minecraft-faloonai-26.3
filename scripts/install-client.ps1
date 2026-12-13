@@ -485,7 +485,7 @@ try {
       '3' { 'Default' }
       default { 'G1GC' }
     }
-    $effectiveJvmArgs = if ($JvmArgs) { $JvmArgs.Trim() } else { Get-GcJvmArgs -Mode $GcMode }
+    $effectiveJvmArgs = (Resolve-InstanceJvmArgs -Mode $GcMode -CustomJvmArgs $JvmArgs).JvmArgs
   }
 
   if ($targetLauncher -in @('TLauncher', 'Legacy', 'Minecraft')) {
