@@ -25,6 +25,8 @@ if (-not $PSBoundParameters.ContainsKey('InstancePath') -and (Test-Path -Literal
 
 Push-Location $repoRoot
 try {
+  git fetch --tags --quiet 2>$null | Out-Null
+  $global:LASTEXITCODE = 0
   if (-not $PackVersion) {
     $latestTag = git tag -l "v*" --sort=-v:refname 2>$null | Select-Object -First 1
     $suggested = "1.0.0"
