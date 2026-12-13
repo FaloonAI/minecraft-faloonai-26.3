@@ -308,17 +308,31 @@ function Find-CompatibleJava([string]$Root, [string]$ConfiguredPath) {
   throw "Java 25+ с поддержкой ZGC не найдена. Установите Java через Freesm или укажите -JavaPath с путём к java.exe."
 }
 
-function Save-WebFile([string]$Url, [string]$Destination, [int]$MaxAttempts = 3) {
+function Save-WebFile([string]$Url, [string]$Destination, [int]$MaxAttempts = 4) {
   $ProgressPreference = 'SilentlyContinue'
   for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
     try {
       Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Destination -TimeoutSec 120
       return
     } catch {
-      if ($attempt -ge $MaxAttempts) { throw }
+      if ($attempt -ge $MaxAttempts) {
+        throw "Не удалось скачать $Url после $MaxAttempts попыток ($($_.Exception.Message)). Проверьте интернет/VPN и запустите установщик повторно."
+      }
       Write-Warning "Попытка $attempt/$MaxAttempts не удалась для ${Url}: $($_.Exception.Message)"
-      Start-Sleep -Seconds (2 * $attempt)
+      Start-Sleep -Seconds ([math]::Pow(2, $attempt - 1))
     }
+  }
+}
+
+function Test-FreesmProcessesRunning([string]$LauncherExePath, [string]$InstanceDir) {
+  try {
+    $launcherProcs = @(Get-Process -Name 'FreesmLauncher' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -eq $LauncherExePath })
+    if ($launcherProcs.Count -gt 0) { return $true }
+    $escapedInst = [regex]::Escape($InstanceDir)
+    $javaProcs = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='javaw.exe' OR Name='java.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine -match $escapedInst })
+    return ($javaProcs.Count -gt 0)
+  } catch {
+    return $false
   }
 }
 
@@ -490,10 +504,10 @@ try {
     try {
       $javaExe = Find-CompatibleJava $launcherRoot $settings.JavaPath
     } catch {
-      Write-Warning "Java 25+ с поддержкой ZGC не найдена — убедитесь, что она выбрана в Freesm Launcher перед запуском."
+      Write-Warning "Java 25+ не найдена — при первом запуске Freesm Launcher скачает её автоматически (1–2 мин)."
     }
   }
-  $javaConfig = ""
+  $javaConfig = "`nAutomaticJava=true"
   if ($javaExe) {
     Write-Host "Java проверена: $javaExe" -ForegroundColor Green
     $javaIniPath = $javaExe.Replace([char]92, [char]47)
@@ -501,6 +515,9 @@ try {
   }
   $workRoot = Join-Path $instancesRoot '.faloonai'
   $instDir = Join-Path $instancesRoot $InstanceName
+  if ($instDir -match '[^\x00-\x7F]') {
+    Write-Warning "Путь установки '$instDir' содержит нелатинские символы. При проблемах с запуском используйте portable Freesm Launcher в коротком пути (например, C:\Games\FreesmLauncher)."
+  }
   $installId = [guid]::NewGuid().ToString("N")
   $stageDir = Join-Path $workRoot "staging-$installId"
   $mcDir = Join-Path $stageDir "minecraft"
@@ -626,6 +643,13 @@ name=$InstanceName$javaConfig
   $maxBackups = 3
   $migrated = @()
   if (Test-Path -LiteralPath $instDir -PathType Container) {
+    while (Test-FreesmProcessesRunning $launcherExe $instDir) {
+      if ($isInteractive) {
+        Read-Host "Обнаружен запущенный Freesm Launcher или Minecraft. Закройте их и нажмите Enter для продолжения" | Out-Null
+      } else {
+        throw "Закройте Freesm Launcher / Minecraft перед обновлением экземпляра '$InstanceName'."
+      }
+    }
     $oldMcDir = Join-Path $instDir 'minecraft'
     if (Test-Path -LiteralPath $oldMcDir -PathType Container) {
       if ($isInteractive -and -not $PSBoundParameters.ContainsKey('PreserveOptions') -and (Test-Path -LiteralPath (Join-Path $oldMcDir 'options.txt') -PathType Leaf)) {
