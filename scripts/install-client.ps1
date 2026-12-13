@@ -443,18 +443,49 @@ try {
   if ($targetLauncher -eq 'Auto') {
     if ($MinecraftDir) {
       $targetLauncher = 'Minecraft'
-    } elseif ($LauncherPath -or $LauncherDataDir -or (Find-FreesmLauncher)) {
+    } elseif ($LauncherPath -or $LauncherDataDir) {
       $targetLauncher = 'Freesm'
     } elseif ($isInteractive) {
+      $freesmDetected = [bool](Find-FreesmLauncher)
+      $freesmHint = if ($freesmDetected) { "найден" } else { "установится сам" }
       Write-Host ""
       Write-Host "Выберите лаунчер для установки:" -ForegroundColor Cyan
-      Write-Host "  [1] Freesm Launcher (рекомендуется — всё настроится само)"
-      Write-Host "  [2] TLauncher / Legacy Launcher (.minecraft)"
+      Write-Host "  [1] Freesm Launcher ($freesmHint, рекомендуется)"
+      Write-Host "  [2] TLauncher (.minecraft)"
+      Write-Host "  [3] Legacy Launcher (.minecraft)"
+      Write-Host "  [4] Своя папка .minecraft"
       $lChoice = Read-Host "Введите номер [1]"
-      if ($lChoice.Trim() -eq '2') { $targetLauncher = 'TLauncher' } else { $targetLauncher = 'Freesm' }
+      switch ($lChoice.Trim()) {
+        '2' { $targetLauncher = 'TLauncher' }
+        '3' { $targetLauncher = 'Legacy' }
+        '4' { $targetLauncher = 'Minecraft' }
+        default { $targetLauncher = 'Freesm' }
+      }
+      if ($targetLauncher -in @('TLauncher', 'Legacy', 'Minecraft') -and -not $MinecraftDir) {
+        $defaultMc = Join-Path $env:APPDATA '.minecraft'
+        $customMc = Read-Host "Папка .minecraft [$defaultMc]"
+        if (-not [string]::IsNullOrWhiteSpace($customMc)) {
+          $MinecraftDir = $customMc.Trim().Trim('"')
+        }
+      }
     } else {
       $targetLauncher = 'Freesm'
     }
+  }
+
+  if ($isInteractive -and -not $PSBoundParameters.ContainsKey('GcMode') -and -not $PSBoundParameters.ContainsKey('JvmArgs')) {
+    Write-Host ""
+    Write-Host "Выберите режим Java GC:" -ForegroundColor Cyan
+    Write-Host "  [1] G1GC (рекомендуется, максимальная стабильность)"
+    Write-Host "  [2] ZGC (меньше микрофризов, но чувствителен к разгону RAM)"
+    Write-Host "  [3] Без изменений (стандартные настройки лаунчера)"
+    $gcChoice = Read-Host "Введите номер [1]"
+    $GcMode = switch ($gcChoice.Trim()) {
+      '2' { 'ZGC' }
+      '3' { 'Default' }
+      default { 'G1GC' }
+    }
+    $effectiveJvmArgs = if ($JvmArgs) { $JvmArgs.Trim() } else { Get-GcJvmArgs -Mode $GcMode }
   }
 
   if ($targetLauncher -in @('TLauncher', 'Legacy', 'Minecraft')) {

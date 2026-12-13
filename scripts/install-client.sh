@@ -87,9 +87,44 @@ detect_prism_dir() {
 
 TARGET_LAUNCHER="$LAUNCHER"
 LAUNCHER_ROOT=""
+IS_INTERACTIVE=0
+if [[ -t 0 && "$DRY_RUN" -eq 0 && "$LAUNCHER" == "auto" && -z "$MINECRAFT_DIR" ]]; then
+  IS_INTERACTIVE=1
+fi
+
 if [[ "$TARGET_LAUNCHER" == "auto" ]]; then
   if [[ -n "$MINECRAFT_DIR" ]]; then
     TARGET_LAUNCHER="minecraft"
+  elif [[ "$IS_INTERACTIVE" -eq 1 ]]; then
+    DEFAULT_CHOICE="3"
+    if LAUNCHER_ROOT="$(detect_freesm_dir)"; then
+      DEFAULT_CHOICE="1"
+    elif LAUNCHER_ROOT="$(detect_prism_dir)"; then
+      DEFAULT_CHOICE="2"
+    fi
+    echo ""
+    echo "Выберите лаунчер для установки:"
+    echo "  [1] Freesm Launcher"
+    echo "  [2] Prism Launcher"
+    echo "  [3] TLauncher / Legacy Launcher (.minecraft)"
+    read -r -p "Введите номер [$DEFAULT_CHOICE]: " L_CHOICE
+    L_CHOICE="${L_CHOICE:-$DEFAULT_CHOICE}"
+    case "$L_CHOICE" in
+      1) TARGET_LAUNCHER="freesm" ;;
+      2) TARGET_LAUNCHER="prism" ;;
+      *) TARGET_LAUNCHER="minecraft" ;;
+    esac
+    if [[ "$TARGET_LAUNCHER" == "minecraft" ]]; then
+      DEFAULT_MC="$HOME/.minecraft"
+      read -r -p "Папка .minecraft [$DEFAULT_MC]: " CUSTOM_MC
+      if [[ -n "$CUSTOM_MC" ]]; then
+        MINECRAFT_DIR="$CUSTOM_MC"
+      fi
+    fi
+    read -r -p "Сохранить текущие настройки игры (options.txt), если они есть? [y/N]: " OPT_CHOICE
+    if [[ "$OPT_CHOICE" =~ ^[yYdDдД]$ ]]; then
+      PRESERVE_OPTIONS=1
+    fi
   elif LAUNCHER_ROOT="$(detect_freesm_dir)"; then
     TARGET_LAUNCHER="freesm"
   elif LAUNCHER_ROOT="$(detect_prism_dir)"; then
