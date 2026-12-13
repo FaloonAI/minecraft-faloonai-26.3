@@ -1,47 +1,116 @@
-# FaloonAI Vanilla+ 26.3 (Client Modpack)
+<div align="center">
 
-Оптимизированная клиентская сборка Minecraft **26.3** на базе **Fabric Loader 0.20.1** и **Fabulously Optimized** с поддержкой LOD (`Distant Horizons` + `Chunksmith`) и лёгкими Vanilla+ улучшениями.
+# 🎮 FaloonAI Vanilla+ 26.3
 
-## Быстрая установка (Windows / Freesm Launcher)
+**Оптимизированная клиентская сборка Minecraft 26.3 (Fabric) с дальним горизонтом и лёгкими Vanilla+ улучшениями**
 
-Скачайте файл [install-client.bat](https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.bat) и запустите его двойным кликом (или выполните команду в PowerShell):
+[![Minecraft](https://img.shields.io/badge/Minecraft-26.3-62B47A?style=for-the-badge&logo=minecraft&logoColor=white)](https://www.minecraft.net/)
+[![Fabric Loader](https://img.shields.io/badge/Fabric_Loader-0.20.1-DBD0B4?style=for-the-badge)](https://fabricmc.net/)
+[![Java](https://img.shields.io/badge/Java-25%2B_ZGC-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://adoptium.net/)
+[![Client Installer CI](https://img.shields.io/github/actions/workflow/status/FaloonAI/minecraft-faloonai-26.3/installer.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/FaloonAI/minecraft-faloonai-26.3/actions/workflows/installer.yml)
+[![Latest Release](https://img.shields.io/github/v/release/FaloonAI/minecraft-faloonai-26.3?style=for-the-badge&label=Release&color=blue)](https://github.com/FaloonAI/minecraft-faloonai-26.3/releases/latest)
+
+</div>
+
+---
+
+## ✨ Что внутри сборки
+
+| Категория | Компоненты | Зачем это нужно |
+|---|---|---|
+| ⚡ **Производительность** | `Fabulously Optimized` (`Sodium`, `Iris`, `Lithium`, `EntityCulling`, `MoreCulling`, `BadOptimizations`) | Высокий FPS, поддержка шейдеров и минимальные фризы |
+| 🏔️ **Дальний горизонт** | `Distant Horizons 3.4.1` + `Chunksmith 5.1.0` | LOD-отрисовка далеко за пределами дальности прогрузки сервера |
+| 🧩 **Vanilla+ QoL** | `AppleSkin`, `Jade`, `Mouse Tweaks`, `ShulkerBoxTooltip`, `Not Enough Animations`, `Sound Physics Remastered`, `BetterF3` | Удобный инвентарь, подсказки, анимации, объёмный звук и читаемый `F3` |
+| 🧠 **Память и JVM** | `4096–6144 МБ`, `-XX:+UseZGC -XX:+AlwaysPreTouch` (Java 25+) | Плавный frametime без микролагов от сборщика мусора |
+
+---
+
+## 🚀 Быстрая установка и обновление (Windows / Freesm Launcher)
+
+### Способ 1 — в один клик (рекомендуется)
+1. Скачайте **[`install-client.bat`](https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.bat)**.
+2. Запустите файл двойным кликом.
+
+> [!TIP]
+> Скрипт сам скачает актуальную версию установщика, при необходимости установит **Freesm Launcher**, загрузит 59 модов с Modrinth CDN с проверкой контрольных сумм `SHA-512` и настроит профиль.
+
+### Способ 2 — через PowerShell в одну строку
 ```powershell
 $source = Invoke-RestMethod 'https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.ps1'
 & ([scriptblock]::Create($source.TrimStart([char]0xFEFF)))
 ```
 
-Скрипт автоматически:
-1. Проверит наличие **Freesm Launcher** (и при необходимости скачает актуальный установщик с GitHub).
-2. Скачает последний релиз `.mrpack` (`FaloonAI-VanillaPlus-26.3.mrpack`).
-3. Загрузит 59 модов с Modrinth CDN с проверкой контрольных сумм `SHA-512`.
-4. Установит конфигурации, ресурс-паки, шейдерпак и настроит память и JVM-аргументы (`4096–6144 МБ`, `-XX:+UseZGC -XX:+AlwaysPreTouch`).
+### Способ 3 — ручной импорт `.mrpack`
+Скачайте [`FaloonAI-VanillaPlus-26.3.mrpack`](https://github.com/FaloonAI/minecraft-faloonai-26.3/releases/latest) и импортируйте архив в **Freesm Launcher** или **Prism Launcher**.
 
-При повторной установке миры (`saves/`), скриншоты (`screenshots/`), карты (`xaero/`), LOD-кэш (`Distant_Horizons_server_data/`) и `servers.dat` автоматически переносятся в новый экземпляр. В интерактивном режиме установщик также спросит, сохранить ли ваш `options.txt` и запустить ли игру после установки (в CLI можно передать `-PreserveOptions` и `-Launch`). Полный снимок предыдущего экземпляра сохраняется в подпапке `.faloonai` внутри каталога экземпляров (хранятся последние 3 копии).
+---
 
-Чтобы проверить архив и индекс без установки и скачивания модов, добавьте `-DryRun` в конец последней строки команды или запустите `.\install-client.ps1 -DryRun`.
+## 🔄 Безопасное обновление
 
-### Нестандартные пути Freesm и запуск игры
+При повторном запуске установщика ваши данные не теряются:
+- 📁 **Переносятся автоматически:** `saves/` (миры), `screenshots/`, `xaero/` (карты и метки), `Distant_Horizons_server_data/` (LOD-кэш) и `servers.dat`.
+- ⚙️ **Личные настройки (`options.txt`):** в интерактивном режиме установщик спросит, сохранить ли ваши клавиши, звук и графику *(по умолчанию — **Да**)*.
+- 🛡️ **Откат:** полный снимок предыдущего экземпляра сохраняется в подпапке `.faloonai` внутри каталога экземпляров (хранятся последние **3 копии**).
 
-```powershell
-.\install-client.ps1 -LauncherPath 'D:\Freesm Portable\FreesmLauncher.exe' -LauncherDataDir 'D:\Freesm Data' -Launch -JavaPath 'D:\Java\jdk-25\bin\java.exe'
-```
-
-- `-LauncherPath` задаёт путь к FreesmLauncher.exe. Для portable-версии скрипт ищет рядом с ним `UserData` или `portable.txt`.
-- `-LauncherDataDir` задаёт каталог данных лаунчера и передаётся Freesm как `--dir` при запуске. Без параметра скрипт учитывает `FREESMLAUNCHER_DATA_DIR`, portable-версию и обычный каталог `%APPDATA%\FreesmLauncher`. Каталог экземпляров берётся из `InstanceDir` в `freesmlauncher.cfg`, по умолчанию это `instances` внутри каталога данных.
-- `-Launch` требует Java 25 или новее с рабочим ZGC. Скрипт проверяет Java из настроек Freesm, его каталога `java`, `JAVA_HOME` и `PATH`, затем закрепляет рабочий путь в новом экземпляре. `-JavaPath` позволяет указать конкретный `java.exe` и проверяет его также при установке без `-Launch`.
-
-GitHub Actions запускает проверки установщика на Windows PowerShell 5.1 и PowerShell 7 при push и pull request. Для локального запуска укажи путь к Java 25:
+<details>
+<summary><b>⚙️ Продвинутые параметры CLI и нестандартные пути</b></summary>
 
 ```powershell
-.\tests\install-client.Tests.ps1 -JavaExe 'D:\Java\jdk-25\bin\java.exe'
+# Проверка архива и индекса без установки и скачивания модов
+.\scripts\install-client.ps1 -DryRun
+
+# Установка с нестандартными путями, проверкой Java и запуском игры
+.\scripts\install-client.ps1 `
+  -LauncherPath 'D:\Freesm Portable\FreesmLauncher.exe' `
+  -LauncherDataDir 'D:\Freesm Data' `
+  -JavaPath 'D:\Java\jdk-25\bin\java.exe' `
+  -PreserveOptions `
+  -Launch
 ```
 
-## Ручная установка
+- `-LauncherPath` — путь к `FreesmLauncher.exe` (для portable-версии учитываются `UserData` и `portable.txt`).
+- `-LauncherDataDir` — каталог данных лаунчера (передаётся как `--dir`; также поддерживается `FREESMLAUNCHER_DATA_DIR`).
+- `-JavaPath` — явный путь к `java.exe` (проверяется Java 25+ с поддержкой ZGC).
+- `-PreserveOptions` — принудительно сохранить `options.txt` без интерактивного вопроса.
+- `-Launch` — сразу запустить игру после установки.
+- `-DryRun` — проверить `.mrpack` и `modrinth.index.json` без скачивания файлов.
 
-Скачайте `FaloonAI-VanillaPlus-26.3.mrpack` из раздела [Releases](https://github.com/FaloonAI/minecraft-faloonai-26.3/releases/latest) и импортируйте файл в Freesm Launcher / Prism Launcher.
+</details>
 
-## Обновление сборки и публикация релиза (для мейнтейнера)
+---
 
-Настройки сборки (исходный экземпляр, исключённые моды и кэш-папки, версия LWJGL) лежат в [pack.json](pack.json).
+## 🛠️ Для мейнтейнера (сборка и релизы)
 
-После обновления модов, конфигов или ресурс-паков в эталонном экземпляре Freesm Launcher запустите [release.bat](scripts/release.bat) двойным кликом (или `.\scripts\release.ps1` в PowerShell). Скрипт предложит следующую версию по последнему тегу, пересоберёт `dist\FaloonAI-VanillaPlus-26.3.mrpack`, прогонит `-DryRun` и автотесты, закоммитит архив, создаст тег и отправит его на GitHub, где workflow [release.yml](.github/workflows/release.yml) автоматически создаст GitHub Release.
+Все базовые параметры пака вынесены в единый конфиг [`pack.json`](pack.json) (`instanceName`, `sourceInstancePath`, `lwjglVersion`, `excludeMods`, `excludeConfigDirs`).
+
+```mermaid
+flowchart LR
+    A["Обновить эталонный экземпляр<br/>в Freesm Launcher"] --> B["Запустить scripts/release.bat"]
+    B --> C["build-mrpack.ps1<br/>+ тесты + тег vX.Y.Z"]
+    C --> D["GitHub Actions (release.yml)<br/>публикует .mrpack в Releases"]
+```
+
+1. Обновите моды, конфиги или ресурс-паки в эталонном экземпляре Freesm Launcher.
+2. Запустите **[`scripts/release.bat`](scripts/release.bat)** двойным кликом (или `.\scripts\release.ps1` в PowerShell).
+3. Подтвердите предложенную версию (или введите свою) — скрипт пересоберёт `dist\FaloonAI-VanillaPlus-26.3.mrpack`, проверит `-DryRun`, прогонит автотесты, закоммитит архив, создаст тег и отправит изменения на GitHub.
+
+<details>
+<summary><b>🧪 Локальный запуск автотестов и CI</b></summary>
+
+GitHub Actions ([`installer.yml`](.github/workflows/installer.yml)) проверяет установщик на **Windows PowerShell 5.1** и **PowerShell 7** при каждом `push` и `pull_request`:
+
+```powershell
+.\tests\install-client.Tests.ps1
+```
+
+Если `JAVA_HOME` не задан, тестовый скрипт автоматически ищет `java.exe` в Freesm Launcher и `PATH` (при необходимости путь можно передать через `-JavaExe`).
+
+</details>
+
+---
+
+## 📚 Документация проекта
+
+- 🖥️ [Клиентская оптимизация и список модов](docs/client-optimization.md)
+- 🌐 [Серверная оптимизация и плагины (PaperMC 26.3)](docs/server-optimization.md)
+- 🔧 [Инфраструктура и оборудование](docs/infrastructure-and-hardware.md)
