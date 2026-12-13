@@ -180,6 +180,11 @@ try {
   & $installer @common -PackPath $flakyPack
   Assert-True ($flakyState.Attempts -eq 2) "Expected 2 attempts for flaky URL, got $($flakyState.Attempts)"
 
+  # Verify -PreserveOptions keeps player's options.txt across reinstall
+  [IO.File]::WriteAllText((Join-Path $game 'options.txt'), 'player custom options')
+  & $installer @common -PackPath $pack -PreserveOptions
+  Assert-True ((Get-Content -LiteralPath (Join-Path $game 'options.txt')) -eq 'player custom options') 'PreserveOptions did not keep existing options.txt'
+
   Write-Host 'Installer checks passed.'
 } finally {
   $env:APPDATA = $originalAppData

@@ -1,7 +1,9 @@
 param(
   [string]$InstancePath = "$env:APPDATA\FreesmLauncher\instances\26.3 Fabric\minecraft",
   [string]$OutputMrpack = (Join-Path (Split-Path $PSScriptRoot -Parent) "dist\FaloonAI-VanillaPlus-26.3.mrpack"),
-  [string]$PackVersion = "1.0.0"
+  [string]$PackVersion = "1.0.0",
+  [string[]]$ExcludeMods = @('controlify', 'e4mc'),
+  [string[]]$ExcludeConfigDirs = @('.puzzle_cache', 'crash_assistant')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,8 +17,11 @@ if (-not (Test-Path "$InstancePath\mods")) {
 $outDir = Split-Path $OutputMrpack -Parent
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 
-# Collect mods (exclude controlify and e4mc)
-$jars = Get-ChildItem "$InstancePath\mods\*.jar" | Where-Object { $_.Name -notmatch '^(controlify|e4mc)' } | Sort-Object Name
+# Collect mods (excluding configured prefixes)
+$jars = Get-ChildItem "$InstancePath\mods\*.jar" | Where-Object {
+  $name = $_.Name
+  -not ($ExcludeMods | Where-Object { $name.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) })
+} | Sort-Object Name
 $hashes = @()
 $byHash = @{}
 foreach ($j in $jars) {
@@ -26,16 +31,23 @@ foreach ($j in $jars) {
   $byHash[$h512] = @{ name=$j.Name; path=$j.FullName; sha1=$h1; sha512=$h512; size=$j.Length }
 }
 
-$body = @{ hashes=$hashes; algorithm='sha512' } | ConvertTo-Json -Depth 3
-$resp = Invoke-RestMethod -Method Post -Uri 'https://api.modrinth.com/v2/version_files' -ContentType 'application/json' -Body $body
+$resp = @{}
+for ($offset = 0; $offset -lt $hashes.Count; $offset += 100) {
+  $batch = @($hashes[$offset..([Math]::Min($offset + 99, $hashes.Count - 1))])
+  $body = @{ hashes=$batch; algorithm='sha512' } | ConvertTo-Json -Depth 3
+  $batchResp = Invoke-RestMethod -Method Post -Uri 'https://api.modrinth.com/v2/version_files' -ContentType 'application/json' -Body $body
+  foreach ($prop in $batchResp.PSObject.Properties) {
+    $resp[$prop.Name] = $prop.Value
+  }
+}
 
 $filesArray = @()
 $overrideMods = @()
 
 foreach ($h in $hashes) {
   $local = $byHash[$h]
-  if ($resp.PSObject.Properties.Name -contains $h) {
-    $ver = $resp.$h
+  if ($resp.ContainsKey($h)) {
+    $ver = $resp[$h]
     $fileObj = $ver.files | Where-Object { $_.hashes.sha512 -eq $h } | Select-Object -First 1
     if (-not $fileObj) { $fileObj = $ver.files[0] }
     $filesArray += [ordered]@{
@@ -99,7 +111,7 @@ try {
     $cfgDest = "$staging\overrides\config"
     New-Item -ItemType Directory -Path $cfgDest -Force | Out-Null
     Get-ChildItem "$InstancePath\config" -Force | Where-Object {
-      $_.Name -notin @('.puzzle_cache', 'crash_assistant')
+      $_.Name -notin $ExcludeConfigDirs
     } | ForEach-Object {
       Copy-Item $_.FullName -Destination (Join-Path $cfgDest $_.Name) -Recurse -Force
     }

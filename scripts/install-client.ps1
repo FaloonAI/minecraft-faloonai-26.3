@@ -15,9 +15,11 @@ param(
   [int]$MaxMemMB = 6144,
   [switch]$DryRun,
   [switch]$Launch,
+  [switch]$PreserveOptions,
   [string]$LauncherPath = "",
   [string]$LauncherDataDir = "",
-  [string]$JavaPath = ""
+  [string]$JavaPath = "",
+  [string]$LwjglVersion = "3.4.3"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -349,15 +351,15 @@ try {
       [ordered]@{
         cachedConflicts = @(@{ uid = "org.lwjgl" })
         cachedName = "LWJGL 3"
-        cachedVersion = "3.4.3"
+        cachedVersion = $LwjglVersion
         cachedVolatile = $true
         dependencyOnly = $true
         uid = "org.lwjgl3"
-        version = "3.4.3"
+        version = $LwjglVersion
       },
       [ordered]@{
         cachedName = "Minecraft"
-        cachedRequires = @(@{ suggests = "3.4.3"; uid = "org.lwjgl3" })
+        cachedRequires = @(@{ suggests = $LwjglVersion; uid = "org.lwjgl3" })
         cachedVersion = $mcVersion
         important = $true
         uid = "net.minecraft"
@@ -403,6 +405,7 @@ name=$InstanceName$javaConfig
     $oldMcDir = Join-Path $instDir 'minecraft'
     if (Test-Path -LiteralPath $oldMcDir -PathType Container) {
       $preserveItems = @('saves', 'screenshots', 'xaero', 'Distant_Horizons_server_data', 'servers.dat')
+      if ($PreserveOptions) { $preserveItems += 'options.txt' }
       $migrated = @()
       foreach ($item in $preserveItems) {
         $srcItem = Join-Path $oldMcDir $item

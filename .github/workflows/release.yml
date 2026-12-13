@@ -1,0 +1,32 @@
+name: Release Modpack
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Verify installer tests
+        shell: powershell
+        run: .\tests\install-client.Tests.ps1
+      - name: Verify release archive
+        shell: powershell
+        run: .\scripts\install-client.ps1 -DryRun
+      - name: Publish GitHub Release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release create $tag dist/FaloonAI-VanillaPlus-26.3.mrpack --title "FaloonAI Vanilla+ 26.3 ($tag)" --generate-notes
