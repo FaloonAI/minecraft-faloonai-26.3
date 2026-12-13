@@ -8,6 +8,8 @@
   ],
   "excludeConfigDirs": [
     ".puzzle_cache",
-    "crash_assistant"
+    "crash_assistant",
+    "controlify",
+    "e4mc"
   ]
 }

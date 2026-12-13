@@ -1,4 +1,5 @@
 dist/*.mrpack
+!dist/FaloonAI-VanillaPlus-26.3.mrpack
 docs/
 *.log
 *.tmp

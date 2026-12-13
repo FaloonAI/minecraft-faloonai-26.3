@@ -20,7 +20,8 @@
 |---|---|---|
 | ⚡ **Производительность** | `Fabulously Optimized` (`Sodium`, `Iris`, `Lithium`, `EntityCulling`, `MoreCulling`, `BadOptimizations`) | Высокий FPS, поддержка шейдеров и минимальные фризы |
 | 🏔️ **Дальний горизонт** | `Distant Horizons 3.4.1` + `Chunksmith 5.1.0` | LOD-отрисовка далеко за пределами дальности прогрузки сервера |
-| 🧩 **Vanilla+ QoL** | `AppleSkin`, `Jade`, `Mouse Tweaks`, `ShulkerBoxTooltip`, `Not Enough Animations`, `Sound Physics Remastered`, `BetterF3` | Удобный инвентарь, подсказки, анимации, объёмный звук и читаемый `F3` |
+| 🧩 **Vanilla+ QoL** | `AppleSkin`, `Jade`, `Mouse Tweaks`, `ShulkerBoxTooltip`, `Better Statistics Screen`, `Chat Heads`, `Not Enough Animations`, `Sound Physics Remastered`, `BetterF3` | Удобный инвентарь, статистика, чат, подсказки, анимации, объёмный звук и читаемый `F3` |
+| 🎨 **Визуал и шейдеры** | `Default Dark Mode`, `Fresh Animations`, `MakeUp – Ultra Fast 9.6b` *(пресет под RX 580, выкл. по умолчанию)*, `Mellow 3.5.1`, `Complementary Reimagined` | Тёмный интерфейс, живые анимации мобов и лёгкие шейдеры на выбор |
 | 🧠 **Память и JVM** | `4096–6144 МБ`, `-XX:+UseZGC -XX:+AlwaysPreTouch` (Java 25+) | Плавный frametime без микролагов от сборщика мусора |
 
 ---
@@ -32,7 +33,7 @@
 2. Запустите файл двойным кликом.
 
 > [!TIP]
-> Скрипт сам скачает актуальную версию установщика, при необходимости установит **Freesm Launcher**, загрузит 59 модов с Modrinth CDN с проверкой контрольных сумм `SHA-512` и настроит профиль.
+> Скрипт сам скачает актуальную версию установщика, при необходимости установит **Freesm Launcher**, загрузит 62 мода с Modrinth CDN с проверкой контрольных сумм `SHA-512` и настроит профиль.
 
 ### Способ 2 — через PowerShell в одну строку
 ```powershell
