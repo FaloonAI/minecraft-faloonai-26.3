@@ -1,0 +1,13 @@
+{
+  "instanceName": "FaloonAI 26.3",
+  "sourceInstancePath": "%APPDATA%\\FreesmLauncher\\instances\\26.3 Fabric\\minecraft",
+  "lwjglVersion": "3.4.3",
+  "excludeMods": [
+    "controlify",
+    "e4mc"
+  ],
+  "excludeConfigDirs": [
+    ".puzzle_cache",
+    "crash_assistant"
+  ]
+}

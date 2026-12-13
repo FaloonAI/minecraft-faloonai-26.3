@@ -4,19 +4,19 @@
 
 ## Быстрая установка (Windows / Freesm Launcher)
 
-Выполните в PowerShell:
+Скачайте файл [install-client.bat](https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.bat) и запустите его двойным кликом (или выполните команду в PowerShell):
 ```powershell
 $source = Invoke-RestMethod 'https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.ps1'
 & ([scriptblock]::Create($source.TrimStart([char]0xFEFF)))
 ```
 
-Или скачайте оба файла из `scripts` (`install-client.bat` и `install-client.ps1`) в одну папку и запустите `install-client.bat` — скрипт автоматически:
+Скрипт автоматически:
 1. Проверит наличие **Freesm Launcher** (и при необходимости скачает актуальный установщик с GitHub).
 2. Скачает последний релиз `.mrpack` (`FaloonAI-VanillaPlus-26.3.mrpack`).
 3. Загрузит 59 модов с Modrinth CDN с проверкой контрольных сумм `SHA-512`.
 4. Установит конфигурации, ресурс-паки, шейдерпак и настроит память и JVM-аргументы (`4096–6144 МБ`, `-XX:+UseZGC -XX:+AlwaysPreTouch`).
 
-При повторной установке миры (`saves/`), скриншоты (`screenshots/`), карты (`xaero/`), LOD-кэш (`Distant_Horizons_server_data/`) и `servers.dat` автоматически переносятся в новый экземпляр. Чтобы также сохранить личный `options.txt` (раскладку клавиш, звук и т.д.), добавьте флаг `-PreserveOptions`. Полный снимок предыдущего экземпляра сохраняется в подпапке `.faloonai` внутри каталога экземпляров (хранятся последние 3 копии).
+При повторной установке миры (`saves/`), скриншоты (`screenshots/`), карты (`xaero/`), LOD-кэш (`Distant_Horizons_server_data/`) и `servers.dat` автоматически переносятся в новый экземпляр. В интерактивном режиме установщик также спросит, сохранить ли ваш `options.txt` и запустить ли игру после установки (в CLI можно передать `-PreserveOptions` и `-Launch`). Полный снимок предыдущего экземпляра сохраняется в подпапке `.faloonai` внутри каталога экземпляров (хранятся последние 3 копии).
 
 Чтобы проверить архив и индекс без установки и скачивания модов, добавьте `-DryRun` в конец последней строки команды или запустите `.\install-client.ps1 -DryRun`.
 
@@ -42,10 +42,6 @@ GitHub Actions запускает проверки установщика на W
 
 ## Обновление сборки и публикация релиза (для мейнтейнера)
 
-После обновления модов, конфигов или ресурс-паков в эталонном экземпляре Freesm Launcher выполните одну команду:
+Настройки сборки (исходный экземпляр, исключённые моды и кэш-папки, версия LWJGL) лежат в [pack.json](pack.json).
 
-```powershell
-.\scripts\release.ps1 -PackVersion 1.1.0
-```
-
-Скрипт пересоберёт `dist\FaloonAI-VanillaPlus-26.3.mrpack` через [build-mrpack.ps1](scripts/build-mrpack.ps1), прогонит `-DryRun` и автотесты, закоммитит архив, создаст тег `v1.1.0` и отправит его на GitHub, где workflow [release.yml](.github/workflows/release.yml) автоматически создаст GitHub Release.
+После обновления модов, конфигов или ресурс-паков в эталонном экземпляре Freesm Launcher запустите [release.bat](scripts/release.bat) двойным кликом (или `.\scripts\release.ps1` в PowerShell). Скрипт предложит следующую версию по последнему тегу, пересоберёт `dist\FaloonAI-VanillaPlus-26.3.mrpack`, прогонит `-DryRun` и автотесты, закоммитит архив, создаст тег и отправит его на GitHub, где workflow [release.yml](.github/workflows/release.yml) автоматически создаст GitHub Release.

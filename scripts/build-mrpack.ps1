@@ -10,6 +10,21 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
+$repoRoot = Split-Path $PSScriptRoot -Parent
+$packConfigPath = Join-Path $repoRoot 'pack.json'
+if (Test-Path -LiteralPath $packConfigPath -PathType Leaf) {
+  $packConfig = Get-Content -LiteralPath $packConfigPath -Encoding UTF8 -Raw | ConvertFrom-Json
+  if (-not $PSBoundParameters.ContainsKey('InstancePath') -and $packConfig.sourceInstancePath) {
+    $InstancePath = [Environment]::ExpandEnvironmentVariables($packConfig.sourceInstancePath)
+  }
+  if (-not $PSBoundParameters.ContainsKey('ExcludeMods') -and $packConfig.excludeMods) {
+    $ExcludeMods = @($packConfig.excludeMods)
+  }
+  if (-not $PSBoundParameters.ContainsKey('ExcludeConfigDirs') -and $packConfig.excludeConfigDirs) {
+    $ExcludeConfigDirs = @($packConfig.excludeConfigDirs)
+  }
+}
+
 if (-not (Test-Path "$InstancePath\mods")) {
   throw "Mods folder not found: $InstancePath\mods"
 }

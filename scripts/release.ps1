@@ -2,12 +2,11 @@
 .SYNOPSIS
   Сборка .mrpack, проверка и публикация релиза по тегу v<PackVersion>.
 .EXAMPLE
+  .\scripts\release.ps1
   .\scripts\release.ps1 -PackVersion 1.1.0
-  .\scripts\release.ps1 -PackVersion 1.1.0 -NoPush
 #>
 param(
-  [Parameter(Mandatory = $true)]
-  [string]$PackVersion,
+  [string]$PackVersion = "",
   [string]$InstancePath = "$env:APPDATA\FreesmLauncher\instances\26.3 Fabric\minecraft",
   [switch]$SkipTests,
   [switch]$NoPush
@@ -15,15 +14,32 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-if ($PackVersion -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
-  throw "Неверный формат версии '$PackVersion'. Ожидается SemVer, например 1.1.0."
-}
-
 $repoRoot = Split-Path $PSScriptRoot -Parent
-$tag = "v$PackVersion"
+$packConfigPath = Join-Path $repoRoot 'pack.json'
+if (-not $PSBoundParameters.ContainsKey('InstancePath') -and (Test-Path -LiteralPath $packConfigPath -PathType Leaf)) {
+  $packConfig = Get-Content -LiteralPath $packConfigPath -Encoding UTF8 -Raw | ConvertFrom-Json
+  if ($packConfig.sourceInstancePath) {
+    $InstancePath = [Environment]::ExpandEnvironmentVariables($packConfig.sourceInstancePath)
+  }
+}
 
 Push-Location $repoRoot
 try {
+  if (-not $PackVersion) {
+    $latestTag = git tag -l "v*" --sort=-v:refname 2>$null | Select-Object -First 1
+    $suggested = "1.0.0"
+    if ($latestTag -match '^v(\d+)\.(\d+)\.(\d+)$') {
+      $suggested = "{0}.{1}.{2}" -f $Matches[1], $Matches[2], ([int]$Matches[3] + 1)
+    }
+    $inputVersion = Read-Host "Версия релиза [$suggested]"
+    $PackVersion = if ([string]::IsNullOrWhiteSpace($inputVersion)) { $suggested } else { $inputVersion.Trim() }
+  }
+
+  if ($PackVersion -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+    throw "Неверный формат версии '$PackVersion'. Ожидается SemVer, например 1.1.0."
+  }
+
+  $tag = "v$PackVersion"
   $existingTag = git tag -l $tag
   if ($existingTag) {
     throw "Тег $tag уже существует."

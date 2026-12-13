@@ -28,6 +28,21 @@ try {
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 } catch { }
 
+if ($PSScriptRoot) {
+  $packConfigPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'pack.json'
+  if (Test-Path -LiteralPath $packConfigPath -PathType Leaf) {
+    $packConfig = Get-Content -LiteralPath $packConfigPath -Encoding UTF8 -Raw | ConvertFrom-Json
+    if (-not $PSBoundParameters.ContainsKey('InstanceName') -and $packConfig.instanceName) {
+      $InstanceName = $packConfig.instanceName
+    }
+    if (-not $PSBoundParameters.ContainsKey('LwjglVersion') -and $packConfig.lwjglVersion) {
+      $LwjglVersion = $packConfig.lwjglVersion
+    }
+  }
+}
+
+$isInteractive = -not $DryRun -and -not $PackPath -and -not $PackUrl -and -not $env:CI -and -not [Console]::IsInputRedirected
+
 if ($MinMemMB -le 0 -or $MaxMemMB -lt $MinMemMB) {
   throw "Требуется 0 < MinMemMB <= MaxMemMB."
 }
@@ -404,6 +419,12 @@ name=$InstanceName$javaConfig
   if (Test-Path -LiteralPath $instDir -PathType Container) {
     $oldMcDir = Join-Path $instDir 'minecraft'
     if (Test-Path -LiteralPath $oldMcDir -PathType Container) {
+      if ($isInteractive -and -not $PSBoundParameters.ContainsKey('PreserveOptions') -and (Test-Path -LiteralPath (Join-Path $oldMcDir 'options.txt') -PathType Leaf)) {
+        $preserveAns = Read-Host "Обнаружен существующий экземпляр. Сохранить ваши настройки игры (options.txt)? [Y/n]"
+        if ([string]::IsNullOrWhiteSpace($preserveAns) -or $preserveAns.Trim() -match '^(?i:y|yes|д|да)$') {
+          $PreserveOptions = $true
+        }
+      }
       $preserveItems = @('saves', 'screenshots', 'xaero', 'Distant_Horizons_server_data', 'servers.dat')
       if ($PreserveOptions) { $preserveItems += 'options.txt' }
       $migrated = @()
@@ -447,6 +468,12 @@ name=$InstanceName$javaConfig
   }
 
   Write-Host "Готово! Экземпляр '$InstanceName' установлен в: $instDir" -ForegroundColor Green
+  if (-not $Launch -and $isInteractive) {
+    $launchAns = Read-Host "Запустить игру сейчас? [Y/n]"
+    if ([string]::IsNullOrWhiteSpace($launchAns) -or $launchAns.Trim() -match '^(?i:y|yes|д|да)$') {
+      $Launch = $true
+    }
+  }
   if ($Launch) {
     $launchArguments = '--launch="{0}"' -f $InstanceName
     if ($LauncherDataDir) { $launchArguments += ' --dir="{0}"' -f $launcherRoot.Replace([char]92, [char]47) }
