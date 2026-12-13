@@ -185,6 +185,49 @@ try {
   & $installer @common -PackPath $pack -PreserveOptions
   Assert-True ((Get-Content -LiteralPath (Join-Path $game 'options.txt')) -eq 'player custom options') 'PreserveOptions did not keep existing options.txt'
 
+  # Verify -HardwareProfile Low tunes memory and overrides without UTF-8 BOM
+  $hwPack = Join-Path $testRoot 'hw-profile.mrpack'
+  $hwIdx = @{
+    formatVersion = 1; game = 'minecraft'; versionId = '1'; name = 'HW Pack'
+    dependencies = @{ minecraft = '26.3'; 'fabric-loader' = '0.20.1' }
+    files = @(@{
+      path = 'mods/test.jar'; hashes = @{ sha512 = $hash }
+      env = @{ client = 'required'; server = 'unsupported' }
+      downloads = @('https://test.invalid/mirror'); fileSize = $payloadBytes.Length
+    })
+  } | ConvertTo-Json -Depth 6
+  $hwZip = [IO.Compression.ZipFile]::Open($hwPack, 'Create')
+  try {
+    $e = $hwZip.CreateEntry('modrinth.index.json')
+    $s = $e.Open(); $w = [IO.StreamWriter]::new($s); $w.Write($hwIdx); $w.Dispose(); $s.Dispose()
+    $entries = @{
+      'overrides/options.txt' = "version:5023`nrenderDistance:10`nsimulationDistance:6`nparticles:0`nentityDistanceScaling:1.0`nbiomeBlendRadius:2`nmipmapLevels:4`n"
+      'overrides/config/DistantHorizons.toml' = "lodChunkRenderDistanceRadius = 128`nverticalQuality = `"MEDIUM`"`nhorizontalQuality = `"MEDIUM`"`nenableSsao = true`n"
+      'overrides/config/iris.properties' = "shaderPack=MakeUp-UltraFast-9.6b.zip`nenableShaders=false`n"
+    }
+    foreach ($k in $entries.Keys) {
+      $oe = $hwZip.CreateEntry($k)
+      $os = $oe.Open(); $ow = [IO.StreamWriter]::new($os); $ow.Write($entries[$k]); $ow.Dispose(); $os.Dispose()
+    }
+  } finally { $hwZip.Dispose() }
+
+  $hwInstName = 'HW Low Test'
+  & $installer -PackPath $hwPack -InstanceName $hwInstName -LauncherPath $launcher -LauncherDataDir $dataRoot -JavaPath $configuredJavaPath -HardwareProfile Low
+  $hwInstDir = Join-Path $instances $hwInstName
+  $hwMcDir = Join-Path $hwInstDir 'minecraft'
+  $hwCfg = Get-Content -LiteralPath (Join-Path $hwInstDir 'instance.cfg')
+  Assert-True ($hwCfg -contains 'MinMemAlloc=2048' -and $hwCfg -contains 'MaxMemAlloc=4096') 'Low profile memory not applied'
+  $hwOpt = Get-Content -LiteralPath (Join-Path $hwMcDir 'options.txt') -Raw
+  Assert-True ($hwOpt -match '(?m)^renderDistance:6$' -and $hwOpt -match '(?m)^particles:2$') 'Low profile options.txt not applied'
+  $hwDh = Get-Content -LiteralPath (Join-Path $hwMcDir 'config\DistantHorizons.toml') -Raw
+  Assert-True ($hwDh -match 'lodChunkRenderDistanceRadius = 64' -and $hwDh -match 'verticalQuality = "LOW"' -and $hwDh -match 'enableSsao = false') 'Low profile DH config not applied'
+  $hwIris = Get-Content -LiteralPath (Join-Path $hwMcDir 'config\iris.properties') -Raw
+  Assert-True ($hwIris -match 'shaderPack=Mellow v3\.5\.1\.zip') 'Low profile shaderPack not applied'
+  foreach ($noBomFile in @('options.txt', 'config\DistantHorizons.toml', 'config\iris.properties')) {
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $hwMcDir $noBomFile))
+    Assert-True (-not ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)) "Unexpected UTF-8 BOM in $noBomFile"
+  }
+
   Write-Host 'Installer checks passed.'
 } finally {
   $env:APPDATA = $originalAppData

@@ -19,7 +19,9 @@ param(
   [string]$LauncherPath = "",
   [string]$LauncherDataDir = "",
   [string]$JavaPath = "",
-  [string]$LwjglVersion = "3.4.3"
+  [string]$LwjglVersion = "3.4.3",
+  [ValidateSet('Auto', 'Low', 'Balanced', 'High')]
+  [string]$HardwareProfile = "Balanced"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -69,6 +71,119 @@ function Test-HttpsUrl([string]$Url) {
 
 function Get-AbsoluteFileSystemPath([string]$Path) {
   $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+}
+
+function Get-HardwareSummary {
+  $ramGB = 16
+  $cores = [Environment]::ProcessorCount
+  $gpus = @()
+  try {
+    $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
+    if ($cs.TotalPhysicalMemory) {
+      $ramGB = [int][math]::Round($cs.TotalPhysicalMemory / 1GB)
+    }
+    $gpus = @(Get-CimInstance -ClassName Win32_VideoController -ErrorAction Stop | Where-Object { $_.Name } | Select-Object -ExpandProperty Name)
+  } catch { }
+  $discrete = @($gpus | Where-Object { $_ -match '(?i)NVIDIA|GeForce|RTX|GTX|Radeon\s+RX|Arc\s+A|Quadro' })
+  $gpuDisplay = if ($discrete.Count -gt 0) { $discrete[0] } elseif ($gpus.Count -gt 0) { $gpus[0] } else { "Unknown GPU" }
+  return @{
+    RamGB         = $ramGB
+    LogicalCores  = $cores
+    GpuName       = $gpuDisplay
+    IsDiscreteGpu = ($discrete.Count -gt 0)
+  }
+}
+
+function Resolve-HardwareProfile([string]$Requested, [hashtable]$Hardware) {
+  if ($Requested -ne 'Auto') { return $Requested }
+  if ($Hardware.RamGB -lt 14 -or (-not $Hardware.IsDiscreteGpu -and $Hardware.RamGB -lt 24)) {
+    return 'Low'
+  }
+  if ($Hardware.RamGB -ge 28 -and $Hardware.GpuName -match '(?i)(RTX\s*(30[6-9]0|40\d0|50\d0)|RX\s*(6[7-9]\d0|7[7-9]\d0|90\d0))') {
+    return 'High'
+  }
+  return 'Balanced'
+}
+
+function Get-HardwareProfileSettings([string]$ProfileName) {
+  $profiles = @{
+    Low = @{
+      MinMemMB           = 2048
+      MaxMemMB           = 4096
+      RenderDistance     = 6
+      SimulationDistance = 5
+      Particles          = 2
+      EntityDistance     = '0.75'
+      BiomeBlend         = 1
+      MipmapLevels       = 2
+      DhDistance         = 64
+      DhQuality          = 'LOW'
+      ShaderPack         = 'Mellow v3.5.1.zip'
+      EnableShaders      = 'false'
+    }
+    Balanced = @{
+      MinMemMB           = 4096
+      MaxMemMB           = 6144
+      RenderDistance     = 8
+      SimulationDistance = 6
+      Particles          = 1
+      EntityDistance     = '1.0'
+      BiomeBlend         = 2
+      MipmapLevels       = 4
+      DhDistance         = 128
+      DhQuality          = 'MEDIUM'
+      ShaderPack         = 'MakeUp-UltraFast-9.6b.zip'
+      EnableShaders      = 'false'
+    }
+    High = @{
+      MinMemMB           = 4096
+      MaxMemMB           = 8192
+      RenderDistance     = 12
+      SimulationDistance = 6
+      Particles          = 0
+      EntityDistance     = '1.25'
+      BiomeBlend         = 3
+      MipmapLevels       = 4
+      DhDistance         = 192
+      DhQuality          = 'MEDIUM'
+      ShaderPack         = 'ComplementaryReimagined_r5.10.1.zip'
+      EnableShaders      = 'false'
+    }
+  }
+  return $profiles[$ProfileName]
+}
+
+function Apply-HardwareProfileToOverrides([string]$McDir, [hashtable]$ProfileSettings, [bool]$SkipOptions) {
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  $optPath = Join-Path $McDir 'options.txt'
+  if (-not $SkipOptions -and (Test-Path -LiteralPath $optPath -PathType Leaf)) {
+    $opt = [System.IO.File]::ReadAllText($optPath, [System.Text.Encoding]::UTF8)
+    $opt = $opt -replace '(?m)^renderDistance:\d+', ("renderDistance:{0}" -f $ProfileSettings.RenderDistance)
+    $opt = $opt -replace '(?m)^simulationDistance:\d+', ("simulationDistance:{0}" -f $ProfileSettings.SimulationDistance)
+    $opt = $opt -replace '(?m)^particles:\d+', ("particles:{0}" -f $ProfileSettings.Particles)
+    $opt = $opt -replace '(?m)^entityDistanceScaling:[0-9.]+', ("entityDistanceScaling:{0}" -f $ProfileSettings.EntityDistance)
+    $opt = $opt -replace '(?m)^biomeBlendRadius:\d+', ("biomeBlendRadius:{0}" -f $ProfileSettings.BiomeBlend)
+    $opt = $opt -replace '(?m)^mipmapLevels:\d+', ("mipmapLevels:{0}" -f $ProfileSettings.MipmapLevels)
+    [System.IO.File]::WriteAllText($optPath, $opt, $utf8NoBom)
+  }
+
+  $dhPath = Join-Path $McDir 'config\DistantHorizons.toml'
+  if (Test-Path -LiteralPath $dhPath -PathType Leaf) {
+    $dh = [System.IO.File]::ReadAllText($dhPath, [System.Text.Encoding]::UTF8)
+    $dh = $dh -replace '(?m)^(\s*lodChunkRenderDistanceRadius\s*=\s*)\d+', ('${1}' + $ProfileSettings.DhDistance)
+    $dh = $dh -replace '(?m)^(\s*verticalQuality\s*=\s*)"[^"]+"', ('${1}"' + $ProfileSettings.DhQuality + '"')
+    $dh = $dh -replace '(?m)^(\s*horizontalQuality\s*=\s*)"[^"]+"', ('${1}"' + $ProfileSettings.DhQuality + '"')
+    $dh = $dh -replace '(?m)^(\s*enableSsao\s*=\s*)(true|false)', '${1}false'
+    [System.IO.File]::WriteAllText($dhPath, $dh, $utf8NoBom)
+  }
+
+  $irisPath = Join-Path $McDir 'config\iris.properties'
+  if (Test-Path -LiteralPath $irisPath -PathType Leaf) {
+    $iris = [System.IO.File]::ReadAllText($irisPath, [System.Text.Encoding]::UTF8)
+    $iris = $iris -replace '(?m)^shaderPack=.*$', ("shaderPack={0}" -f $ProfileSettings.ShaderPack)
+    $iris = $iris -replace '(?m)^enableShaders=.*$', ("enableShaders={0}" -f $ProfileSettings.EnableShaders)
+    [System.IO.File]::WriteAllText($irisPath, $iris, $utf8NoBom)
+  }
 }
 
 function Find-FreesmLauncher {
@@ -401,6 +516,34 @@ try {
   }
   [System.IO.File]::WriteAllText((Join-Path $stageDir "mmc-pack.json"), ($mmcPack | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
 
+  $selectedProfile = $HardwareProfile
+  if ($isInteractive -and -not $PSBoundParameters.ContainsKey('HardwareProfile')) {
+    $hw = Get-HardwareSummary
+    $recommendedProfile = Resolve-HardwareProfile -Requested 'Auto' -Hardware $hw
+    $defaultNum = switch ($recommendedProfile) { 'Low' { '1' } 'Balanced' { '2' } 'High' { '3' } }
+    Write-Host ("Обнаружен ПК: {0} ГБ ОЗУ, {1}, {2} потоков -> Рекомендуемый профиль: {3}" -f $hw.RamGB, $hw.GpuName, $hw.LogicalCores, $recommendedProfile) -ForegroundColor Cyan
+    $profAns = Read-Host "Выберите профиль [1=Low, 2=Balanced, 3=High] (Enter = $recommendedProfile [$defaultNum])"
+    switch ($profAns.Trim()) {
+      '1' { $selectedProfile = 'Low' }
+      'low' { $selectedProfile = 'Low' }
+      '2' { $selectedProfile = 'Balanced' }
+      'balanced' { $selectedProfile = 'Balanced' }
+      '3' { $selectedProfile = 'High' }
+      'high' { $selectedProfile = 'High' }
+      default { $selectedProfile = $recommendedProfile }
+    }
+  } elseif ($HardwareProfile -eq 'Auto') {
+    $hw = Get-HardwareSummary
+    $selectedProfile = Resolve-HardwareProfile -Requested 'Auto' -Hardware $hw
+    Write-Host ("Автовыбор профиля ПК ({0} ГБ ОЗУ, {1}): {2}" -f $hw.RamGB, $hw.GpuName, $selectedProfile) -ForegroundColor Cyan
+  }
+  $profileSettings = Get-HardwareProfileSettings -ProfileName $selectedProfile
+  if (-not $PSBoundParameters.ContainsKey('MinMemMB')) { $MinMemMB = $profileSettings.MinMemMB }
+  if (-not $PSBoundParameters.ContainsKey('MaxMemMB')) { $MaxMemMB = $profileSettings.MaxMemMB }
+  if ($MinMemMB -le 0 -or $MaxMemMB -lt $MinMemMB) {
+    throw "Требуется 0 < MinMemMB <= MaxMemMB."
+  }
+
   $instanceCfg = @"
 [General]
 ConfigVersion=1.3
@@ -416,6 +559,7 @@ name=$InstanceName$javaConfig
 
   $backupDir = $null
   $maxBackups = 3
+  $migrated = @()
   if (Test-Path -LiteralPath $instDir -PathType Container) {
     $oldMcDir = Join-Path $instDir 'minecraft'
     if (Test-Path -LiteralPath $oldMcDir -PathType Container) {
@@ -444,6 +588,10 @@ name=$InstanceName$javaConfig
     $backupDir = Join-Path $workRoot "${InstanceName}_backup_${stamp}_${installId}"
     [IO.Directory]::Move($instDir, $backupDir)
     Write-Host "Резервная копия: $backupDir" -ForegroundColor Yellow
+  }
+  $optionsPreserved = $PreserveOptions -and ($migrated -contains 'options.txt')
+  if ($PSBoundParameters.ContainsKey('HardwareProfile') -or $isInteractive) {
+    Apply-HardwareProfileToOverrides -McDir $mcDir -ProfileSettings $profileSettings -SkipOptions $optionsPreserved
   }
   try {
     [IO.Directory]::Move($stageDir, $instDir)

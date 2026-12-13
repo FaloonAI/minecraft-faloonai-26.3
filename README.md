@@ -33,7 +33,7 @@
 2. Запустите файл двойным кликом.
 
 > [!TIP]
-> Скрипт сам скачает актуальную версию установщика, при необходимости установит **Freesm Launcher**, загрузит 62 мода с Modrinth CDN с проверкой контрольных сумм `SHA-512` и настроит профиль.
+> Скрипт сам скачает актуальную версию установщика, при необходимости установит **Freesm Launcher**, определит характеристики вашего ПК (ОЗУ и видеокарту) и предложит профиль (`Low`, `Balanced` или `High`), загрузит 62 мода с Modrinth CDN с проверкой `SHA-512` и настроит экземпляр.
 
 ### Способ 2 — через PowerShell в одну строку
 ```powershell
@@ -73,6 +73,7 @@ $source = Invoke-RestMethod 'https://raw.githubusercontent.com/FaloonAI/minecraf
 - `-LauncherDataDir` — каталог данных лаунчера (передаётся как `--dir`; также поддерживается `FREESMLAUNCHER_DATA_DIR`).
 - `-JavaPath` — явный путь к `java.exe` (проверяется Java 25+ с поддержкой ZGC).
 - `-PreserveOptions` — принудительно сохранить `options.txt` без интерактивного вопроса.
+- `-HardwareProfile` — профиль железа: `Auto`, `Low` (2–4 ГБ RAM, DH 64, Mellow), `Balanced` (4–6 ГБ RAM, DH 128, MakeUp) или `High` (4–8 ГБ RAM, DH 192, Complementary).
 - `-Launch` — сразу запустить игру после установки.
 - `-DryRun` — проверить `.mrpack` и `modrinth.index.json` без скачивания файлов.
 
