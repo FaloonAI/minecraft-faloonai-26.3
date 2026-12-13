@@ -56,15 +56,26 @@ foreach ($h in $hashes) {
   }
 }
 
+$mcVersion = "26.3"
+$fabricVersion = "0.20.1"
+$mmcPackPath = Join-Path (Split-Path $InstancePath -Parent) 'mmc-pack.json'
+if (Test-Path -LiteralPath $mmcPackPath -PathType Leaf) {
+  $mmcPack = Get-Content -LiteralPath $mmcPackPath -Encoding UTF8 -Raw | ConvertFrom-Json
+  $mcComp = $mmcPack.components | Where-Object { $_.uid -eq 'net.minecraft' } | Select-Object -First 1
+  $fabricComp = $mmcPack.components | Where-Object { $_.uid -eq 'net.fabricmc.fabric-loader' } | Select-Object -First 1
+  if ($mcComp.version) { $mcVersion = $mcComp.version }
+  if ($fabricComp.version) { $fabricVersion = $fabricComp.version }
+}
+
 $index = [ordered]@{
   formatVersion = 1
   game = "minecraft"
   versionId = $PackVersion
-  name = "FaloonAI Vanilla+ 26.3"
-  summary = "Optimized Fabric 26.3 Vanilla+ client pack (Fabulously Optimized + Distant Horizons + Chunksmith + QoL)"
+  name = "FaloonAI Vanilla+ $mcVersion"
+  summary = "Optimized Fabric $mcVersion Vanilla+ client pack (Fabulously Optimized + Distant Horizons + Chunksmith + QoL)"
   dependencies = [ordered]@{
-    minecraft = "26.3"
-    "fabric-loader" = "0.20.1"
+    minecraft = $mcVersion
+    "fabric-loader" = $fabricVersion
   }
   files = $filesArray
 }

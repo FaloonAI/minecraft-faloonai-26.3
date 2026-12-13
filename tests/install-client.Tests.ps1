@@ -1,4 +1,16 @@
-param([string]$JavaExe = (Join-Path $env:JAVA_HOME 'bin\java.exe'))
+param([string]$JavaExe = "")
+
+if (-not $JavaExe) {
+  $javaCandidates = @()
+  if ($env:JAVA_HOME) { $javaCandidates += (Join-Path $env:JAVA_HOME 'bin\java.exe') }
+  $freesmJavaDir = Join-Path $env:APPDATA 'FreesmLauncher\java'
+  if (Test-Path -LiteralPath $freesmJavaDir -PathType Container) {
+    $javaCandidates += Get-ChildItem -LiteralPath $freesmJavaDir -Directory | ForEach-Object { Join-Path $_.FullName 'bin\java.exe' }
+  }
+  $javaCandidates += (Get-Command java.exe -All -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+  $JavaExe = $javaCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+}
+if (-not $JavaExe) { throw 'Java 25+ executable not found. Pass -JavaExe or set JAVA_HOME.' }
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -28,6 +40,11 @@ function Invoke-WebRequest {
   switch ($Uri) {
     'https://test.invalid/mirror' { [IO.File]::WriteAllText($OutFile, $payload) }
     'https://test.invalid/primary' { [IO.File]::WriteAllText($OutFile, 'corrupt') }
+    'https://test.invalid/flaky' {
+      $flakyState.Attempts++
+      if ($flakyState.Attempts -eq 1) { throw 'Transient network error' }
+      [IO.File]::WriteAllText($OutFile, $payload)
+    }
     default { throw "Unexpected network access: $Uri" }
   }
 }
@@ -69,6 +86,7 @@ try {
   $hash = (Get-FileHash -LiteralPath $payloadFile -Algorithm SHA512).Hash
   $requestedUrls = [Collections.Generic.List[string]]::new()
   $launches = [Collections.Generic.List[hashtable]]::new()
+  $flakyState = @{ Attempts = 0 }
 
   $launcherDir = Join-Path $testRoot 'Freesm portable'
   $portableRoot = Join-Path $launcherDir 'UserData'
@@ -140,6 +158,28 @@ try {
   [IO.File]::WriteAllText($legacyLauncher, 'launcher stub')
   & $installer -PackPath $pack -LauncherPath $legacyLauncher
   Assert-True (Test-Path -LiteralPath (Join-Path $legacyPortableDir 'instances\FaloonAI 26.3\instance.cfg')) 'Portable marker ignored'
+
+  # Verify profile data migration and backup rotation (max 3 backups)
+  $worldDir = Join-Path $game 'saves\MyWorld'
+  [void][IO.Directory]::CreateDirectory($worldDir)
+  [IO.File]::WriteAllText((Join-Path $worldDir 'level.dat'), 'world data')
+  [IO.File]::WriteAllText((Join-Path $game 'servers.dat'), 'server list')
+  for ($n = 1; $n -le 4; $n++) {
+    Start-Sleep -Milliseconds 1100
+    & $installer @common -PackPath $pack
+  }
+  Assert-True ((Get-Content -LiteralPath (Join-Path $game 'saves\MyWorld\level.dat')) -eq 'world data') 'World save was not migrated across reinstall'
+  Assert-True ((Get-Content -LiteralPath (Join-Path $game 'servers.dat')) -eq 'server list') 'servers.dat was not migrated across reinstall'
+  $rotatedBackups = @(Get-ChildItem -LiteralPath (Join-Path $instances '.faloonai') -Directory -Force |
+    Where-Object { $_.Name.StartsWith('CI test_backup_', [StringComparison]::OrdinalIgnoreCase) })
+  Assert-True ($rotatedBackups.Count -eq 3) "Expected 3 rotated backups, got $($rotatedBackups.Count)"
+
+  # Verify transient download retry
+  $flakyPack = New-TestPack 'flaky' 'mods/test.jar' @('https://test.invalid/flaky')
+  $flakyState.Attempts = 0
+  & $installer @common -PackPath $flakyPack
+  Assert-True ($flakyState.Attempts -eq 2) "Expected 2 attempts for flaky URL, got $($flakyState.Attempts)"
+
   Write-Host 'Installer checks passed.'
 } finally {
   $env:APPDATA = $originalAppData

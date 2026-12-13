@@ -16,7 +16,9 @@ jobs:
           java-version: '25'
       - name: Test Windows PowerShell 5.1
         shell: powershell
-        run: .\tests\install-client.Tests.ps1
+        run: |
+          .\tests\install-client.Tests.ps1
+          if (Test-Path .\dist\FaloonAI-VanillaPlus-26.3.mrpack) { .\scripts\install-client.ps1 -DryRun }
       - name: Test PowerShell 7
         if: success() || failure()
         shell: pwsh

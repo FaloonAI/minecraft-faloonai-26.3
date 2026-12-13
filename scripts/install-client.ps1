@@ -22,6 +22,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+try {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+} catch { }
 
 if ($MinMemMB -le 0 -or $MaxMemMB -lt $MinMemMB) {
   throw "Требуется 0 < MinMemMB <= MaxMemMB."
@@ -159,8 +162,18 @@ function Find-CompatibleJava([string]$Root, [string]$ConfiguredPath) {
   throw "Java 25+ с поддержкой ZGC не найдена. Установите Java через Freesm или укажите -JavaPath с путём к java.exe."
 }
 
-function Save-WebFile([string]$Url, [string]$Destination) {
-  Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Destination -TimeoutSec 120
+function Save-WebFile([string]$Url, [string]$Destination, [int]$MaxAttempts = 3) {
+  $ProgressPreference = 'SilentlyContinue'
+  for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+    try {
+      Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Destination -TimeoutSec 120
+      return
+    } catch {
+      if ($attempt -ge $MaxAttempts) { throw }
+      Write-Warning "Попытка $attempt/$MaxAttempts не удалась для ${Url}: $($_.Exception.Message)"
+      Start-Sleep -Seconds (2 * $attempt)
+    }
+  }
 }
 
 Assert-WindowsPathPart $InstanceName
@@ -174,9 +187,11 @@ if ($PackPath) {
   $packItem = Get-Item -LiteralPath $PackPath
   if ($packItem -isnot [IO.FileInfo]) { throw "PackPath должен указывать на файл .mrpack." }
   $mrpackFile = $packItem.FullName
+  Write-Host "Источник модпака (локальный файл): $mrpackFile" -ForegroundColor Gray
 } else {
   if (-not $PackUrl) { $PackUrl = $defaultPackUrl }
   if (-not (Test-HttpsUrl $PackUrl)) { throw "PackUrl должен быть HTTPS-адресом." }
+  Write-Host "Источник модпака (URL): $PackUrl" -ForegroundColor Gray
 }
 
 $tempRoot = Join-Path $env:TEMP ("faloonai_install_" + [guid]::NewGuid().ToString("N"))
@@ -271,9 +286,18 @@ try {
   } else {
     Join-Path $launcherRoot 'instances'
   }
-  $javaConfig = ""
+  $javaExe = $null
   if ($Launch -or $JavaPath) {
     $javaExe = Find-CompatibleJava $launcherRoot $settings.JavaPath
+  } else {
+    try {
+      $javaExe = Find-CompatibleJava $launcherRoot $settings.JavaPath
+    } catch {
+      Write-Warning "Java 25+ с поддержкой ZGC не найдена — убедитесь, что она выбрана в Freesm Launcher перед запуском."
+    }
+  }
+  $javaConfig = ""
+  if ($javaExe) {
     Write-Host "Java проверена: $javaExe" -ForegroundColor Green
     $javaIniPath = $javaExe.Replace([char]92, [char]47)
     $javaConfig = "`nOverrideJavaLocation=true`nAutomaticJava=false`n" + ('JavaPath="{0}"' -f $javaIniPath)
@@ -374,7 +398,24 @@ name=$InstanceName$javaConfig
   [System.IO.File]::WriteAllText((Join-Path $stageDir "instance.cfg"), $instanceCfg, (New-Object System.Text.UTF8Encoding($false)))
 
   $backupDir = $null
+  $maxBackups = 3
   if (Test-Path -LiteralPath $instDir -PathType Container) {
+    $oldMcDir = Join-Path $instDir 'minecraft'
+    if (Test-Path -LiteralPath $oldMcDir -PathType Container) {
+      $preserveItems = @('saves', 'screenshots', 'xaero', 'Distant_Horizons_server_data', 'servers.dat')
+      $migrated = @()
+      foreach ($item in $preserveItems) {
+        $srcItem = Join-Path $oldMcDir $item
+        if (Test-Path -LiteralPath $srcItem) {
+          $dstItem = Join-Path $mcDir $item
+          Copy-Item -LiteralPath $srcItem -Destination $dstItem -Recurse -Force
+          $migrated += $item
+        }
+      }
+      if ($migrated.Count -gt 0) {
+        Write-Host ("Перенесены данные профиля: {0}" -f ($migrated -join ', ')) -ForegroundColor Cyan
+      }
+    }
     $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
     $backupDir = Join-Path $workRoot "${InstanceName}_backup_${stamp}_${installId}"
     [IO.Directory]::Move($instDir, $backupDir)
@@ -387,6 +428,19 @@ name=$InstanceName$javaConfig
       [IO.Directory]::Move($backupDir, $instDir)
     }
     throw
+  }
+
+  if (Test-Path -LiteralPath $workRoot -PathType Container) {
+    $backupPrefix = "${InstanceName}_backup_"
+    $oldBackups = @(
+      Get-ChildItem -LiteralPath $workRoot -Directory -Force |
+        Where-Object { $_.Name.StartsWith($backupPrefix, [StringComparison]::OrdinalIgnoreCase) } |
+        Sort-Object Name -Descending |
+        Select-Object -Skip $maxBackups
+    )
+    foreach ($oldBackup in $oldBackups) {
+      Remove-Item -LiteralPath $oldBackup.FullName -Recurse -Force -ErrorAction Continue
+    }
   }
 
   Write-Host "Готово! Экземпляр '$InstanceName' установлен в: $instDir" -ForegroundColor Green
