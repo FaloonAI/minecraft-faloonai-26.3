@@ -24,7 +24,10 @@ param(
   [string]$HardwareProfile = "Balanced",
   [ValidateSet('G1GC', 'ZGC', 'Default')]
   [string]$GcMode = "G1GC",
-  [string]$JvmArgs = ""
+  [string]$JvmArgs = "",
+  [ValidateSet('Auto', 'Freesm', 'TLauncher', 'Legacy', 'Minecraft')]
+  [string]$Launcher = "Auto",
+  [string]$MinecraftDir = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -433,6 +436,118 @@ try {
 
   if ($DryRun) {
     Write-Host "[DryRun] Архив и индекс проверены: $($index.name) v$($index.versionId), файлов для клиента: $($files.Count), MC=$mcVersion, Fabric=$fabricVersion." -ForegroundColor Yellow
+    return
+  }
+
+  $targetLauncher = $Launcher
+  if ($targetLauncher -eq 'Auto') {
+    if ($MinecraftDir) {
+      $targetLauncher = 'Minecraft'
+    } elseif ($LauncherPath -or $LauncherDataDir -or (Find-FreesmLauncher)) {
+      $targetLauncher = 'Freesm'
+    } elseif ($isInteractive) {
+      Write-Host ""
+      Write-Host "Выберите лаунчер для установки:" -ForegroundColor Cyan
+      Write-Host "  [1] Freesm Launcher (рекомендуется — всё настроится само)"
+      Write-Host "  [2] TLauncher / Legacy Launcher (.minecraft)"
+      $lChoice = Read-Host "Введите номер [1]"
+      if ($lChoice.Trim() -eq '2') { $targetLauncher = 'TLauncher' } else { $targetLauncher = 'Freesm' }
+    } else {
+      $targetLauncher = 'Freesm'
+    }
+  }
+
+  if ($targetLauncher -in @('TLauncher', 'Legacy', 'Minecraft')) {
+    $mcTarget = if ($MinecraftDir) { $MinecraftDir } else { Join-Path $env:APPDATA '.minecraft' }
+    Write-Host "[2/4] Целевая папка ($targetLauncher): $mcTarget" -ForegroundColor Cyan
+    [void][IO.Directory]::CreateDirectory($mcTarget)
+
+    $installId = [guid]::NewGuid().ToString("N")
+    $workRoot = Join-Path $mcTarget '.faloonai'
+    $stageDir = Join-Path $workRoot "staging-$installId"
+    $mcDir = Join-Path $stageDir "minecraft"
+    [void][IO.Directory]::CreateDirectory($mcDir)
+
+    Write-Host "[3/4] Скачивание файлов ($($files.Count) шт.) с проверкой SHA-512..." -ForegroundColor Cyan
+    $i = 0
+    foreach ($file in $files) {
+      $i++
+      $relPath = $file.path -replace '/', '\'
+      $destPath = Join-Path $mcDir $relPath
+      [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destPath))
+      Write-Progress -Activity "Скачивание модпака" -Status "[$i/$($files.Count)] $relPath" -PercentComplete ([int](100 * $i / $files.Count))
+      $verified = $false
+      foreach ($url in $file.downloads) {
+        try {
+          Save-WebFile $url $destPath
+          if ((Get-FileHash -LiteralPath $destPath -Algorithm SHA512).Hash -ne $file.hashes.sha512) {
+            throw "Контрольная сумма SHA-512 не совпала."
+          }
+          $verified = $true
+          break
+        } catch {
+          Write-Warning "Ошибка загрузки $relPath с ${url}: $($_.Exception.Message)"
+        }
+      }
+      if (-not $verified) { throw "Не удалось получить проверенный файл: $relPath." }
+    }
+
+    Write-Host "[4/4] Копирование файлов сборки и резервное копирование..." -ForegroundColor Cyan
+    foreach ($overrides in @("overrides", "client-overrides")) {
+      $overridesDir = Join-Path $extractDir $overrides
+      if (Test-Path -LiteralPath $overridesDir -PathType Container) {
+        Get-ChildItem -LiteralPath $overridesDir -Force | ForEach-Object {
+          Copy-Item -LiteralPath $_.FullName -Destination $mcDir -Recurse -Force
+        }
+      }
+    }
+
+    $optionsPreserved = $PreserveOptions -and (Test-Path -LiteralPath (Join-Path $mcTarget 'options.txt') -PathType Leaf)
+    if ($PSBoundParameters.ContainsKey('HardwareProfile') -or $isInteractive) {
+      Apply-HardwareProfileToOverrides -McDir $mcDir -ProfileSettings $profileSettings -SkipOptions $optionsPreserved
+    }
+
+    $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+    $backupDir = Join-Path $workRoot "backup_${stamp}_${installId}"
+    $managedFolders = @('mods', 'config', 'resourcepacks', 'shaderpacks')
+    foreach ($folder in $managedFolders) {
+      $existing = Join-Path $mcTarget $folder
+      if (Test-Path -LiteralPath $existing) {
+        [void][IO.Directory]::CreateDirectory($backupDir)
+        [IO.Directory]::Move($existing, (Join-Path $backupDir $folder))
+      }
+    }
+    if (-not $optionsPreserved -and (Test-Path -LiteralPath (Join-Path $mcTarget 'options.txt') -PathType Leaf)) {
+      [void][IO.Directory]::CreateDirectory($backupDir)
+      Copy-Item -LiteralPath (Join-Path $mcTarget 'options.txt') -Destination (Join-Path $backupDir 'options.txt') -Force
+    }
+    if (Test-Path -LiteralPath $backupDir) {
+      Write-Host "Резервная копия старых файлов: $backupDir" -ForegroundColor Yellow
+    }
+
+    Get-ChildItem -LiteralPath $mcDir -Force | ForEach-Object {
+      if ($_.Name -eq 'options.txt' -and $optionsPreserved) { return }
+      $dst = Join-Path $mcTarget $_.Name
+      if ($_.PSIsContainer) {
+        Copy-Item -LiteralPath $_.FullName -Destination $mcTarget -Recurse -Force
+      } else {
+        Copy-Item -LiteralPath $_.FullName -Destination $dst -Force
+      }
+    }
+
+    $versionsDir = Join-Path $mcTarget 'versions'
+    $fabricFound = $false
+    if (Test-Path -LiteralPath $versionsDir -PathType Container) {
+      $fabricFound = @(Get-ChildItem -LiteralPath $versionsDir -Directory | Where-Object { $_.Name -match 'fabric' -and $_.Name -match [regex]::Escape($mcVersion) }).Count -gt 0
+    }
+    Write-Host "Готово! Сборка установлена в: $mcTarget" -ForegroundColor Green
+    if (-not $fabricFound) {
+      Write-Warning "В '$versionsDir' не найден профиль Fabric $mcVersion ($fabricVersion). В $targetLauncher выберите версию 'Fabric $mcVersion' (Fabric Loader $fabricVersion) или установите её через https://fabricmc.net/use/installer/."
+    }
+    if ($effectiveJvmArgs) {
+      Write-Host "Рекомендуемые JVM-аргументы для настроек $targetLauncher (RAM ${MinMemMB}–${MaxMemMB} МБ):" -ForegroundColor Cyan
+      Write-Host "  $effectiveJvmArgs" -ForegroundColor White
+    }
     return
   }
 

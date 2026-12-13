@@ -23,10 +23,44 @@ jobs:
       - name: Verify release archive
         shell: powershell
         run: .\scripts\install-client.ps1 -DryRun
+      - name: Build universal ZIP archive
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $mrpack = Resolve-Path 'dist/FaloonAI-VanillaPlus-26.3.mrpack'
+          $stage = Join-Path $env:RUNNER_TEMP 'universal-stage'
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          $extract = Join-Path $env:RUNNER_TEMP 'mrpack-extract'
+          if (Test-Path $extract) { Remove-Item $extract -Recurse -Force }
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($mrpack, $extract)
+          $overrides = Join-Path $extract 'overrides'
+          if (Test-Path $overrides) {
+            Copy-Item -Path (Join-Path $overrides '*') -Destination $stage -Recurse -Force
+          }
+          $index = Get-Content -LiteralPath (Join-Path $extract 'modrinth.index.json') -Encoding UTF8 -Raw | ConvertFrom-Json
+          foreach ($f in $index.files) {
+            if ($f.env -and $f.env.client -eq 'unsupported') { continue }
+            $dest = Join-Path $stage $f.path
+            $parent = Split-Path $dest -Parent
+            if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+            $url = $f.downloads | Select-Object -First 1
+            Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing
+            if ($f.hashes.sha512) {
+              $actual = (Get-FileHash -LiteralPath $dest -Algorithm SHA512).Hash.ToLowerInvariant()
+              if ($actual -ne $f.hashes.sha512.ToLowerInvariant()) {
+                throw "SHA512 mismatch for $($f.path)"
+              }
+            }
+          }
+          $zipOut = 'dist/FaloonAI-VanillaPlus-26.3-universal.zip'
+          if (Test-Path $zipOut) { Remove-Item $zipOut -Force }
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, (Join-Path (Get-Location) $zipOut))
       - name: Publish GitHub Release
         shell: powershell
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          gh release create $tag dist/FaloonAI-VanillaPlus-26.3.mrpack --title "FaloonAI Vanilla+ 26.3 ($tag)" --generate-notes
+          gh release create $tag dist/FaloonAI-VanillaPlus-26.3.mrpack dist/FaloonAI-VanillaPlus-26.3-universal.zip --title "FaloonAI Vanilla+ 26.3 ($tag)" --generate-notes

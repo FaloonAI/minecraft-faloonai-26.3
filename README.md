@@ -69,6 +69,8 @@ $source = Invoke-RestMethod 'https://raw.githubusercontent.com/FaloonAI/minecraf
   -Launch
 ```
 
+- `-Launcher` — целевой лаунчер: `Auto` (по умолчанию), `Freesm`, `TLauncher`, `Legacy` или `Minecraft`.
+- `-MinecraftDir` — путь к папке `.minecraft` (для `TLauncher` / `Legacy` / `Minecraft`).
 - `-LauncherPath` — путь к `FreesmLauncher.exe` (для portable-версии учитываются `UserData` и `portable.txt`).
 - `-LauncherDataDir` — каталог данных лаунчера (передаётся как `--dir`; также поддерживается `FREESMLAUNCHER_DATA_DIR`).
 - `-JavaPath` — явный путь к `java.exe` (проверяется Java 25+).
@@ -80,6 +82,21 @@ $source = Invoke-RestMethod 'https://raw.githubusercontent.com/FaloonAI/minecraf
 - `-DryRun` — проверить `.mrpack` и `modrinth.index.json` без скачивания файлов.
 
 </details>
+
+### 🐧 Установка на Linux (Freesm / Prism / TLauncher / Legacy)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.sh | bash
+```
+
+Для установки в конкретный лаунчер или папку `.minecraft`:
+```bash
+curl -fsSL https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.sh | bash -s -- --launcher tlauncher --minecraft-dir ~/.minecraft
+```
+
+### 📦 Ручная установка (TLauncher / Legacy Launcher / любой лаунчер)
+
+В каждом релизе доступен универсальный архив `FaloonAI-VanillaPlus-26.3-universal.zip` (содержит готовые `mods/`, `config/`, `resourcepacks/`, `shaderpacks/`). Распакуйте его в папку `.minecraft` и выберите профиль **Fabric Loader 0.20.1 (Minecraft 26.3)**.
 
 ---
 
@@ -110,6 +127,21 @@ GitHub Actions ([`installer.yml`](.github/workflows/installer.yml)) провер
 Если `JAVA_HOME` не задан, тестовый скрипт автоматически ищет `java.exe` в Freesm Launcher и `PATH` (при необходимости путь можно передать через `-JavaExe`).
 
 </details>
+
+### 🐧 Установка на Linux (Freesm / Prism / TLauncher / Legacy)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.sh | bash
+```
+
+Для установки в конкретный лаунчер или папку `.minecraft`:
+```bash
+curl -fsSL https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.sh | bash -s -- --launcher tlauncher --minecraft-dir ~/.minecraft
+```
+
+### 📦 Ручная установка (TLauncher / Legacy Launcher / любой лаунчер)
+
+В каждом релизе доступен универсальный архив `FaloonAI-VanillaPlus-26.3-universal.zip` (содержит готовые `mods/`, `config/`, `resourcepacks/`, `shaderpacks/`). Распакуйте его в папку `.minecraft` и выберите профиль **Fabric Loader 0.20.1 (Minecraft 26.3)**.
 
 ---
 

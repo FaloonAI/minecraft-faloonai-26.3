@@ -244,6 +244,18 @@ try {
   $customCfg = Get-Content -LiteralPath (Join-Path $instance 'instance.cfg')
   Assert-True ($customCfg -contains 'OverrideJavaArgs=true' -and $customCfg -contains 'JvmArgs=-XX:+UseG1GC -Xmx6G') 'Custom JvmArgs did not override GcMode'
 
+  # Verify TLauncher / Legacy Launcher (.minecraft) installation and backup
+  $tlDir = Join-Path (Split-Path $instances -Parent) 'tl-minecraft'
+  New-Item -ItemType Directory -Path (Join-Path $tlDir 'mods') -Force | Out-Null
+  Set-Content -LiteralPath (Join-Path $tlDir 'mods\old-mod.jar') -Value 'old'
+  New-Item -ItemType Directory -Path (Join-Path $tlDir 'saves\world1') -Force | Out-Null
+  & $installer -PackPath $pack -Launcher TLauncher -MinecraftDir $tlDir
+  Assert-True (Test-Path -LiteralPath (Join-Path $tlDir 'mods\test.jar') -PathType Leaf) 'TLauncher mode did not install mod'
+  Assert-True (-not (Test-Path -LiteralPath (Join-Path $tlDir 'mods\old-mod.jar'))) 'TLauncher mode did not replace old mods'
+  Assert-True (Test-Path -LiteralPath (Join-Path $tlDir 'saves\world1') -PathType Container) 'TLauncher mode did not preserve saves'
+  $tlBackups = @(Get-ChildItem -LiteralPath (Join-Path $tlDir '.faloonai') -Directory -Filter 'backup_*')
+  Assert-True ($tlBackups.Count -eq 1) 'TLauncher mode did not create backup'
+
   Write-Host 'Installer checks passed.'
 } finally {
   $env:APPDATA = $originalAppData
