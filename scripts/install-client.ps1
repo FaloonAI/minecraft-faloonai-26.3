@@ -29,6 +29,9 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 try {
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 } catch { }
+try {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls13
+} catch { }
 
 if ($PSScriptRoot) {
   $packConfigPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'pack.json'
@@ -386,18 +389,42 @@ try {
   $launcherExe = Find-FreesmLauncher
   if (-not $launcherExe) {
     Write-Host "Freesm Launcher не найден. Поиск установщика на GitHub..." -ForegroundColor Yellow
-    $release = Invoke-RestMethod -UseBasicParsing -TimeoutSec 60 -Uri "https://api.github.com/repos/FreesmTeam/FreesmLauncher/releases/latest" -Headers @{ "User-Agent" = "FaloonAI-Installer" }
     $architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
     $assetPattern = switch ($architecture) {
       'X64' { '^FreesmLauncher-Windows-MSVC-Setup-.+\.exe$' }
       'Arm64' { '^FreesmLauncher-Windows-MSVC-arm64-Setup-.+\.exe$' }
       default { throw "Установка Freesm Launcher для архитектуры $architecture не поддерживается." }
     }
-    $asset = $release.assets | Where-Object { $_.name -match $assetPattern } | Select-Object -First 1
-    if (-not $asset) { throw "В релизе Freesm Launcher нет установщика для $architecture." }
+    $assetUrl = $null
+    $assetDigest = $null
+    try {
+      $release = Invoke-RestMethod -UseBasicParsing -TimeoutSec 30 -Uri "https://api.github.com/repos/FreesmTeam/FreesmLauncher/releases/latest" -Headers @{ "User-Agent" = "FaloonAI-Installer" }
+      $asset = $release.assets | Where-Object { $_.name -match $assetPattern } | Select-Object -First 1
+      if ($asset) {
+        $assetUrl = $asset.browser_download_url
+        $assetDigest = $asset.digest
+      }
+    } catch {
+      Write-Warning "api.github.com недоступен ($($_.Exception.Message)). Пробую резервный источник github.com..."
+    }
+    if (-not $assetUrl) {
+      try {
+        $relResp = Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Uri "https://github.com/FreesmTeam/FreesmLauncher/releases/latest" -Headers @{ "User-Agent" = "FaloonAI-Installer" }
+        $relTag = ($relResp.BaseResponse.ResponseUri.AbsolutePath -split '/')[-1]
+        $assetsHtml = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Uri "https://github.com/FreesmTeam/FreesmLauncher/releases/expanded_assets/$relTag" -Headers @{ "User-Agent" = "FaloonAI-Installer" }).Content
+        $hrefs = @([regex]::Matches($assetsHtml, 'href="(/FreesmTeam/FreesmLauncher/releases/download/[^"]+\.exe)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+        $matchedHref = $hrefs | Where-Object { (Split-Path $_ -Leaf) -match $assetPattern } | Select-Object -First 1
+        if ($matchedHref) {
+          $assetUrl = "https://github.com$matchedHref"
+        }
+      } catch {
+        throw "Не удалось скачать установщик Freesm Launcher ($($_.Exception.Message)). Установите Freesm Launcher вручную с https://freesmlauncher.org/ и запустите этот скрипт снова."
+      }
+    }
+    if (-not $assetUrl) { throw "В релизе Freesm Launcher нет установщика для $architecture." }
     $installerPath = Join-Path $tempRoot "freesm-setup.exe"
-    Save-WebFile $asset.browser_download_url $installerPath
-    if ($asset.digest -match '^sha256:([a-f0-9]{64})$') {
+    Save-WebFile $assetUrl $installerPath
+    if ($assetDigest -match '^sha256:([a-f0-9]{64})$') {
       $expectedDigest = $Matches[1]
       if ((Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash -ne $expectedDigest) {
         throw "Контрольная сумма установщика Freesm Launcher не совпала."
