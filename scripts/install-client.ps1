@@ -439,10 +439,28 @@ try {
         throw "Контрольная сумма установщика Freesm Launcher не совпала."
       }
     }
-    Write-Host "Завершите мастер установки Freesm Launcher." -ForegroundColor Yellow
-    $setup = Start-Process -FilePath $installerPath -Wait -PassThru
-    if ($setup.ExitCode -ne 0) { throw "Установщик Freesm Launcher завершился с кодом $($setup.ExitCode)." }
-    $launcherExe = Find-FreesmLauncher
+    Write-Host "Автоматическая установка Freesm Launcher..." -ForegroundColor Yellow
+    $setup = Start-Process -FilePath $installerPath -ArgumentList '/S' -Wait -PassThru
+    for ($w = 0; $w -lt 20; $w++) {
+      $launcherExe = Find-FreesmLauncher
+      if ($launcherExe) { break }
+      Start-Sleep -Milliseconds 500
+    }
+    if (-not $launcherExe) {
+      Write-Warning "Тихая установка не завершилась автоматически (код $($setup.ExitCode)). Завершите мастер установки Freesm Launcher вручную..."
+      $manualProc = Start-Process -FilePath $installerPath -PassThru
+      while (-not $manualProc.HasExited) {
+        Start-Sleep -Milliseconds 500
+        $launcherExe = Find-FreesmLauncher
+        if ($launcherExe) { break }
+      }
+      if (-not $launcherExe) {
+        if ($manualProc.HasExited -and $manualProc.ExitCode -ne 0) {
+          throw "Установщик Freesm Launcher завершился с кодом $($manualProc.ExitCode)."
+        }
+        $launcherExe = Find-FreesmLauncher
+      }
+    }
     if (-not $launcherExe) { throw "После установки FreesmLauncher.exe не найден. Проверьте путь установки." }
   }
   Write-Host "Найден: $launcherExe" -ForegroundColor Green
