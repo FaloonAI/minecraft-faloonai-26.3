@@ -76,6 +76,17 @@ function Get-AbsoluteFileSystemPath([string]$Path) {
   $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
 }
 
+function Test-FreesmAccountExists([string]$DataRoot) {
+  $accPath = Join-Path $DataRoot 'accounts.json'
+  if (-not (Test-Path -LiteralPath $accPath -PathType Leaf)) { return $false }
+  try {
+    $acc = Get-Content -LiteralPath $accPath -Encoding UTF8 -Raw | ConvertFrom-Json
+    return (@($acc.accounts).Count -gt 0)
+  } catch {
+    return $false
+  }
+}
+
 function Get-HardwareSummary {
   $ramGB = 16
   $cores = [Environment]::ProcessorCount
@@ -670,6 +681,17 @@ name=$InstanceName$javaConfig
   }
 
   Write-Host "Готово! Экземпляр '$InstanceName' установлен в: $instDir" -ForegroundColor Green
+  if ($isInteractive -and -not (Test-FreesmAccountExists $launcherRoot)) {
+    Write-Host "В Freesm Launcher ещё не добавлен аккаунт (профиль)." -ForegroundColor Yellow
+    Write-Host "Сейчас откроется лаунчер — добавьте учётную запись (Учётные записи -> Добавить)." -ForegroundColor Yellow
+    $dirArgs = if ($LauncherDataDir) { '--dir="{0}"' -f $launcherRoot.Replace([char]92, [char]47) } else { "" }
+    if ($dirArgs) {
+      Start-Process -FilePath $launcherExe -ArgumentList $dirArgs -WorkingDirectory (Split-Path -LiteralPath $launcherExe)
+    } else {
+      Start-Process -FilePath $launcherExe -WorkingDirectory (Split-Path -LiteralPath $launcherExe)
+    }
+    Read-Host "После добавления профиля в лаунчере нажмите Enter для продолжения" | Out-Null
+  }
   if (-not $Launch -and $isInteractive) {
     $launchAns = Read-Host "Запустить игру сейчас? [Y/n]"
     if ([string]::IsNullOrWhiteSpace($launchAns) -or $launchAns.Trim() -match '^(?i:y|yes|д|да)$') {
@@ -677,9 +699,13 @@ name=$InstanceName$javaConfig
     }
   }
   if ($Launch) {
-    $launchArguments = '--launch="{0}"' -f $InstanceName
-    if ($LauncherDataDir) { $launchArguments += ' --dir="{0}"' -f $launcherRoot.Replace([char]92, [char]47) }
-    Start-Process -FilePath $launcherExe -ArgumentList $launchArguments -WorkingDirectory (Split-Path -LiteralPath $launcherExe)
+    if ($isInteractive -and -not (Test-FreesmAccountExists $launcherRoot)) {
+      Write-Warning "Аккаунт в Freesm Launcher не обнаружен — запустите '$InstanceName' вручную из лаунчера после добавления профиля."
+    } else {
+      $launchArguments = '--launch="{0}"' -f $InstanceName
+      if ($LauncherDataDir) { $launchArguments += ' --dir="{0}"' -f $launcherRoot.Replace([char]92, [char]47) }
+      Start-Process -FilePath $launcherExe -ArgumentList $launchArguments -WorkingDirectory (Split-Path -LiteralPath $launcherExe)
+    }
   }
 } finally {
   Write-Progress -Activity "Скачивание модпака" -Completed
