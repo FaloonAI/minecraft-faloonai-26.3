@@ -389,7 +389,16 @@ try {
   $launcherExe = Find-FreesmLauncher
   if (-not $launcherExe) {
     Write-Host "Freesm Launcher не найден. Поиск установщика на GitHub..." -ForegroundColor Yellow
-    $architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+    $architecture = $null
+    try {
+      $architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+    } catch { }
+    if (-not $architecture) {
+      $procArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+      if ($procArch -match '(?i)ARM64') { $architecture = 'Arm64' }
+      elseif ([Environment]::Is64BitOperatingSystem -or $procArch -match '(?i)AMD64|x64') { $architecture = 'X64' }
+      else { $architecture = $procArch }
+    }
     $assetPattern = switch ($architecture) {
       'X64' { '^FreesmLauncher-Windows-MSVC-Setup-.+\.exe$' }
       'Arm64' { '^FreesmLauncher-Windows-MSVC-arm64-Setup-.+\.exe$' }
