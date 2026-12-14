@@ -3,7 +3,7 @@
 Проектная инструкция для ИИ-агентов, работающих с репозиторием `minecraft-faloonai-26.3`.
 
 ## Обзор проекта
-- **Цель:** Клиентская сборка **Minecraft 26.3 (Fabric 0.20.1)**, автономные `.exe`-установщики на Rust (`Win10/11` и `Win7/8/8.1`) и вспомогательные скрипты под **Windows** и **Linux** для **Freesm Launcher**, **Prism Launcher**, **Modrinth App**, **CurseForge App**, **TLauncher**, **Legacy Launcher** и `.minecraft`.
+- **Цель:** Клиентская сборка **Minecraft 26.3 (Fabric 0.20.1)**, автономные `.exe`-установщики на Rust (`Win10/11` и `Win7/8/8.1`) и вспомогательные скрипты **только под Windows 7 / 8.1 / 10 / 11** для **Freesm Launcher**, **Prism Launcher**, **Modrinth App**, **CurseForge App**, **TLauncher**, **Legacy Launcher** и `.minecraft`.
 - **Сервер:** PaperMC `26.3-277` на Aternos (`faloonai`), детали и список плагинов — в `docs/server-optimization.md` (файл локальный, в `.gitignore`).
 
 ## Ключевые файлы
@@ -14,7 +14,6 @@
   - `crates/installer-modern` (`faloonai-installer.exe`) — GUI (`eframe`) и CLI для Windows 10/11.
   - `crates/installer-legacy` (`faloonai-installer-legacy.exe`) — GUI (`native-windows-gui`) и CLI для Windows 7/8/8.1.
 - `scripts/install-client.ps1` — PowerShell-установщик для Windows (PowerShell 5.1+, интерактивное меню и CLI-флаги `-Launcher`, `-GcMode`, `-HardwareProfile` и др.).
-- `scripts/install-client.sh` — установщик для Linux (Bash + `curl`, `unzip`, `python3`, `sha512sum`).
 - `scripts/release.ps1` / `scripts/release.bat` — полный цикл релиза (`build-mrpack.ps1` -> `-DryRun` -> тесты -> коммит -> тег `vX.Y.Z` -> `git push`).
 - `tests/install-client.Tests.ps1` — автотесты установщика (проверяют `.mrpack`, бэкапы, профили железа, режимы GC и установку в `.minecraft`).
 - `.github/workflows/release.yml` — при пуше тега `v*` проверяет тесты PowerShell и Rust, собирает `faloonai-installer.exe` / `faloonai-installer-legacy.exe` и публикует релиз в GitHub Releases (с `--prerelease` для тегов `-beta`).

@@ -2,7 +2,7 @@
 
 # 🎮 FaloonAI Vanilla+ 26.3
 
-**Оптимизированная клиентская сборка Minecraft 26.3 (Fabric) с дальним горизонтом и лёгкими Vanilla+ улучшениями**
+**Оптимизированная клиентская сборка Minecraft 26.3 (Fabric) для Windows 7 / 8.1 / 10 / 11 с дальним горизонтом и лёгкими Vanilla+ улучшениями**
 
 [![Minecraft](https://img.shields.io/badge/Minecraft-26.3-62B47A?style=for-the-badge&logo=minecraft&logoColor=white)](https://www.minecraft.net/)
 [![Fabric Loader](https://img.shields.io/badge/Fabric_Loader-0.20.1-DBD0B4?style=for-the-badge)](https://fabricmc.net/)
@@ -113,17 +113,6 @@ $source = Invoke-RestMethod 'https://raw.githubusercontent.com/FaloonAI/minecraf
 - `-DryRun` — проверить `.mrpack` и `modrinth.index.json` без скачивания файлов.
 
 </details>
-
-### 🐧 Установка на Linux (Freesm / Prism / TLauncher / Legacy)
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.sh | bash
-```
-
-Для установки в конкретный лаунчер или папку `.minecraft`:
-```bash
-curl -fsSL https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.sh | bash -s -- --launcher tlauncher --minecraft-dir ~/.minecraft
-```
 
 ### 📦 Ручная установка (TLauncher / Legacy Launcher / любой лаунчер)
 
