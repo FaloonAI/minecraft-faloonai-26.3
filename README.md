@@ -73,6 +73,8 @@ $source = Invoke-RestMethod 'https://raw.githubusercontent.com/FaloonAI/minecraf
 ### Способ 3 — ручной импорт `.mrpack`
 Скачайте [`FaloonAI-VanillaPlus-26.3.mrpack`](https://github.com/FaloonAI/minecraft-faloonai-26.3/releases/latest) и импортируйте архив в **Freesm Launcher**, **Prism Launcher** или **Modrinth App**.
 
+Полный список всех 65 модов, ресурс-паков и шейдеров зафиксирован в [`MODPACK.md`](MODPACK.md).
+
 ---
 
 ## 🔄 Безопасное обновление
@@ -126,53 +128,3 @@ curl -fsSL https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/ma
 ### 📦 Ручная установка (TLauncher / Legacy Launcher / любой лаунчер)
 
 В каждом релизе доступен универсальный архив `FaloonAI-VanillaPlus-26.3-universal.zip` (содержит готовые `mods/`, `config/`, `resourcepacks/`, `shaderpacks/`). Распакуйте его в папку `.minecraft` и выберите профиль **Fabric Loader 0.20.1 (Minecraft 26.3)**.
-
----
-
-## 🛠️ Для разработчика: система обновлений и релизы
-
-Все базовые параметры пака вынесены в [`pack.json`](pack.json) (`instanceName`, `sourceInstancePath`, `lwjglVersion`, `excludeMods`, `excludeConfigDirs`).
-
-```mermaid
-flowchart LR
-    A["1. Обновить эталонный экземпляр<br/>или код установщика"] --> B["2. Запустить scripts/release.bat<br/>и выбрать Stable или Beta"]
-    B --> C["3. Автопроверки: .mrpack,<br/>PowerShell и Rust тесты, тег vX.Y.Z"]
-    C --> D["4. GitHub Actions (release.yml)<br/>публикует 4 файла в Releases"]
-    D --> E["5. Пользователи получают обновление<br/>в .exe на канале Stable / Beta"]
-```
-
-### Как выпустить обновление сборки
-1. Обновите моды, конфиги или ресурс-паки в эталонном экземпляре Freesm Launcher (путь задаётся в `pack.json`).
-2. Запустите **[`scripts/release.bat`](scripts/release.bat)** двойным кликом (или `.\scripts\release.ps1` / `.\scripts\release.ps1 -Beta` в PowerShell).
-3. Выберите канал:
-   - **`Stable`** — создаёт тег вида `v1.2.0` (обычный релиз для всех игроков).
-   - **`Beta`** — создаёт тег вида `v1.2.0-beta.1` (пререлиз только для тех, кто переключил канал на `Beta` в установщике).
-4. Скрипт сам соберёт `dist/FaloonAI-VanillaPlus-26.3.mrpack`, проверит `-DryRun`, прогонит тесты PowerShell и Rust (`cargo test --workspace`), закоммитит архив, создаст тег и отправит всё на GitHub.
-5. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) автоматически соберёт и прикрепит к релизу все 4 файла:
-   - `faloonai-installer.exe` (Windows 10/11)
-   - `faloonai-installer-legacy.exe` (Windows 7/8/8.1)
-   - `FaloonAI-VanillaPlus-26.3-universal.zip`
-   - `FaloonAI-VanillaPlus-26.3.mrpack`
-
-### Как работает обновление у пользователя
-- При нажатии **«Проверить обновления»** в `.exe`-установщике он обращается к GitHub Releases API: на канале `Stable` берёт последний обычный релиз, на канале `Beta` — последний релиз с учётом пререлизов (`-beta`).
-- Установленная версия сборки хранится локально в папке экземпляра/игры, поэтому при выходе нового тега `v*` установщик скачивает новый `.mrpack` и обновляет моды и конфиги с сохранением миров и настроек.
-
-<details>
-<summary><b>🧪 Локальный запуск автотестов и CI</b></summary>
-
-GitHub Actions ([`installer.yml`](.github/workflows/installer.yml)) проверяет код на `main` и PR, а [`release.yml`](.github/workflows/release.yml) запускается при пуше тега `v*`:
-
-```powershell
-# Тесты PowerShell-установщика
-.\tests\install-client.Tests.ps1
-
-# Тесты и релизная сборка Rust-установщиков
-cd installer
-cargo test --workspace
-cargo build --release --workspace
-```
-
-Если `JAVA_HOME` не задан, `install-client.Tests.ps1` автоматически ищет `java.exe` в Freesm Launcher и `PATH` (при необходимости путь можно передать через `-JavaExe`).
-
-</details>
