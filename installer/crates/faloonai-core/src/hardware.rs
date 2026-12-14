@@ -61,8 +61,33 @@ pub fn detect_hardware() -> HardwareInfo {
 }
 
 fn detect_windows_build() -> u32 {
+    use winreg::enums::HKEY_LOCAL_MACHINE;
+    use winreg::RegKey;
+
+    if let Ok(key) = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+    {
+        for val_name in ["CurrentBuildNumber", "CurrentBuild"] {
+            if let Ok(s) = key.get_value::<String, _>(val_name) {
+                if let Ok(n) = s.trim().parse::<u32>() {
+                    if n > 0 {
+                        return n;
+                    }
+                }
+            }
+        }
+    }
+
     System::os_version()
-        .and_then(|v| v.split('.').last().and_then(|b| b.parse::<u32>().ok()))
+        .map(|v| parse_windows_build_from_str(&v))
+        .unwrap_or(0)
+}
+
+fn parse_windows_build_from_str(v: &str) -> u32 {
+    v.split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse::<u32>().ok())
+        .last()
         .unwrap_or(0)
 }
 
@@ -207,5 +232,12 @@ mod tests {
             ..win7
         };
         assert!(win11.is_modern_windows());
+    }
+
+    #[test]
+    fn test_windows_build_detection_and_parsing() {
+        assert_eq!(parse_windows_build_from_str("11 (26100)"), 26100);
+        assert_eq!(parse_windows_build_from_str("10.0.19045"), 19045);
+        assert!(detect_windows_build() > 0);
     }
 }

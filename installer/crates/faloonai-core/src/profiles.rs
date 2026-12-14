@@ -74,9 +74,16 @@ pub fn resolve_profile(requested: CliProfile, hw: &HardwareInfo) -> HardwareProf
 pub fn get_profile_settings(profile: HardwareProfile, hw_ram_mb: u64) -> ProfileSettings {
     match profile {
         HardwareProfile::Potato => {
-            let safe_cap = ((hw_ram_mb * 60) / 100).clamp(1536, 3072);
-            let max_mem = (safe_cap / 256) * 256;
-            let min_mem = if max_mem >= 2560 { 1536 } else { 1024 };
+            // На системах с <= 4.5 ГБ ОЗУ сама Windows 10/11 занимает ~2.5 ГБ;
+            // ограничиваемся 1536 МБ, чтобы избежать предупреждений лаунчера и свопинга.
+            let (min_mem, max_mem) = if hw_ram_mb <= 4608 {
+                (1024, 1536)
+            } else {
+                let safe_cap = ((hw_ram_mb * 55) / 100).clamp(1536, 3072);
+                let max_m = (safe_cap / 256) * 256;
+                let min_m = if max_m >= 2560 { 1536 } else { 1024 };
+                (min_m, max_m)
+            };
             ProfileSettings {
                 profile,
                 min_mem_mb: min_mem,
@@ -328,7 +335,8 @@ mod tests {
         };
         assert_eq!(resolve_profile(CliProfile::Auto, &hw), HardwareProfile::Potato);
         let s = get_profile_settings(HardwareProfile::Potato, hw.ram_mb);
-        assert!(s.max_mem_mb <= 2560);
+        assert_eq!(s.min_mem_mb, 1024);
+        assert_eq!(s.max_mem_mb, 1536);
         assert!(s.disable_heavy_mods);
     }
 
