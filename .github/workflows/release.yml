@@ -100,8 +100,11 @@ jobs:
           }
           $tag = $env:GITHUB_REF_NAME
           $isBeta = $tag -match '-beta'
+          $ErrorActionPreference = 'Continue'
           & gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) {
+          $releaseExists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = 'Stop'
+          if ($releaseExists) {
             & gh release upload $tag @assets --clobber
           } else {
             $args = @(
