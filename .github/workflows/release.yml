@@ -68,16 +68,26 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = $env:GITHUB_REF_NAME
-          $isBeta = $tag -match '-beta'
-          $args = @(
-            'release', 'create', $tag,
+          $ErrorActionPreference = 'Stop'
+          $assets = @(
             'dist/FaloonAI-VanillaPlus-26.3.mrpack',
             'dist/FaloonAI-VanillaPlus-26.3-universal.zip',
             'installer/target/release/faloonai-installer.exe',
-            'installer/target/release/faloonai-installer-legacy.exe',
+            'installer/target/release/faloonai-installer-legacy.exe'
+          )
+          foreach ($asset in $assets) {
+            if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) {
+              throw "Missing required release asset: $asset"
+            }
+          }
+          $tag = $env:GITHUB_REF_NAME
+          $isBeta = $tag -match '-beta'
+          $args = @(
+            'release', 'create', $tag
+          ) + $assets + @(
             '--title', "FaloonAI Vanilla+ 26.3 ($tag)",
             '--generate-notes'
           )
           if ($isBeta) { $args += '--prerelease' }
           & gh @args
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
