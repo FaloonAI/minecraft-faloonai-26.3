@@ -1,6 +1,7 @@
 dist/*.mrpack
 !dist/FaloonAI-VanillaPlus-26.3.mrpack
 docs/
+.agents/
 *.log
 *.tmp
 installer/target/

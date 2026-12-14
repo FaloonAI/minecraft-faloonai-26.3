@@ -7,16 +7,24 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: installer
       - name: Verify installer tests
         shell: powershell
         run: .\tests\install-client.Tests.ps1
@@ -52,7 +60,17 @@ jobs:
             $parent = Split-Path $dest -Parent
             if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
             $url = $f.downloads | Select-Object -First 1
-            Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing
+            $downloaded = $false
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              try {
+                Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing
+                $downloaded = $true
+                break
+              } catch {
+                if ($attempt -eq 3) { throw }
+                Start-Sleep -Seconds 2
+              }
+            }
             if ($f.hashes.sha512) {
               $actual = (Get-FileHash -LiteralPath $dest -Algorithm SHA512).Hash.ToLowerInvariant()
               if ($actual -ne $f.hashes.sha512.ToLowerInvariant()) {
@@ -82,12 +100,17 @@ jobs:
           }
           $tag = $env:GITHUB_REF_NAME
           $isBeta = $tag -match '-beta'
-          $args = @(
-            'release', 'create', $tag
-          ) + $assets + @(
-            '--title', "FaloonAI Vanilla+ 26.3 ($tag)",
-            '--generate-notes'
-          )
-          if ($isBeta) { $args += '--prerelease' }
-          & gh @args
+          & gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            & gh release upload $tag @assets --clobber
+          } else {
+            $args = @(
+              'release', 'create', $tag
+            ) + $assets + @(
+              '--title', "FaloonAI Vanilla+ 26.3 ($tag)",
+              '--generate-notes'
+            )
+            if ($isBeta) { $args += '--prerelease' }
+            & gh @args
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
