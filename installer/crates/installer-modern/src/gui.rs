@@ -1092,11 +1092,19 @@ pub fn run_gui() {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([820.0, 500.0])
             .with_min_inner_size([720.0, 440.0]),
+        renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
-    let _ = eframe::run_native(
+    if let Err(e) = eframe::run_native(
         "FaloonAI Vanilla+ 26.3",
         options,
         Box::new(|cc| Ok(Box::new(InstallerApp::new(cc)))),
-    );
+    ) {
+        faloonai_core::show_error_dialog(
+            "FaloonAI Vanilla+ 26.3 — Ошибка запуска GUI",
+            &format!(
+                "Не удалось инициализировать графический интерфейс ({e}).\n\nПопробуйте запустить faloonai-installer-legacy.exe или CLI-режим (--headless)."
+            ),
+        );
+    }
 }

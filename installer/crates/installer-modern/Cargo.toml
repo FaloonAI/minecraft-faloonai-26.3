@@ -10,5 +10,5 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
-eframe = "0.30"
+eframe = { version = "0.30", default-features = false, features = ["accesskit", "default_fonts", "wgpu"] }
 faloonai-core = { path = "../faloonai-core" }
