@@ -1,3 +1,6 @@
+use faloonai_core::debugger::{
+    create_debug_bundle, default_debug_bundle_path, open_in_explorer, DebugBundleRequest,
+};
 use faloonai_core::hardware;
 use faloonai_core::launchers::{
     configure_launcher_instance, detect_available_launchers, install_freesm_launcher,
@@ -45,10 +48,12 @@ pub fn run_gui() {
     let mut btn_update = Default::default();
     let mut progress = Default::default();
     let mut txt_log = Default::default();
+    let mut chk_debug_consent = Default::default();
+    let mut btn_debug = Default::default();
     let mut notice = Default::default();
 
     nwg::Window::builder()
-        .size((560, 500))
+        .size((560, 534))
         .position((250, 160))
         .title(&format!(
             "FaloonAI Vanilla+ 26.3 — Legacy Установщик v{}",
@@ -226,6 +231,23 @@ pub fn run_gui() {
         .build(&mut txt_log)
         .unwrap();
 
+    nwg::CheckBox::builder()
+        .text("Согласен включить в ZIP характеристики ПК, логи и конфиги")
+        .check_state(nwg::CheckBoxState::Unchecked)
+        .position((16, 492))
+        .size((372, 22))
+        .parent(&window)
+        .build(&mut chk_debug_consent)
+        .unwrap();
+
+    nwg::Button::builder()
+        .text("Собрать отчёт (.zip)")
+        .position((394, 488))
+        .size((148, 28))
+        .parent(&window)
+        .build(&mut btn_debug)
+        .unwrap();
+
     let events: Arc<Mutex<Vec<WorkerEvent>>> = Arc::new(Mutex::new(Vec::new()));
     let sender = nwg::Notice::builder()
         .parent(&window)
@@ -245,12 +267,17 @@ pub fn run_gui() {
     let btn_update = Rc::new(btn_update);
     let progress = Rc::new(progress);
     let txt_log = Rc::new(txt_log);
+    let chk_debug_consent = Rc::new(chk_debug_consent);
+    let btn_debug = Rc::new(btn_debug);
     let log_buf = Rc::new(RefCell::new(String::new()));
+    let log_lines = Rc::new(RefCell::new(Vec::<String>::new()));
 
     let append_log = {
         let txt_log = txt_log.clone();
         let log_buf = log_buf.clone();
+        let log_lines = log_lines.clone();
         move |line: &str| {
+            log_lines.borrow_mut().push(line.to_string());
             let mut buf = log_buf.borrow_mut();
             if !buf.is_empty() {
                 buf.push_str("\r\n");
@@ -265,6 +292,7 @@ pub fn run_gui() {
     let events_handler = events.clone();
     let btn_install_h = btn_install.clone();
     let btn_update_h = btn_update.clone();
+    let btn_debug_h = btn_debug.clone();
     let progress_h = progress.clone();
     let window_h = window_rc.clone();
 
@@ -394,6 +422,66 @@ pub fn run_gui() {
                         ev_tx.lock().unwrap().push(WorkerEvent::UpdateCheck(res));
                         s_tx.notice();
                     });
+                } else if handle == btn_debug_h.handle {
+                    if chk_debug_consent.check_state() != nwg::CheckBoxState::Checked {
+                        nwg::modal_info_message(
+                            &*window_h,
+                            "Требуется согласие",
+                            "Отметьте чекбокс согласия слева, чтобы собрать ZIP-отчёт с характеристиками ПК, логами и конфигами.",
+                        );
+                        return;
+                    }
+                    let l_idx = cmb_launcher.selection().unwrap_or(0);
+                    let kind = detected
+                        .get(l_idx)
+                        .map(|d| d.kind)
+                        .unwrap_or(LauncherKind::Freesm);
+                    let p_sel = match cmb_profile.selection().unwrap_or(0) {
+                        1 => CliProfile::Potato,
+                        2 => CliProfile::Low,
+                        3 => CliProfile::Balanced,
+                        4 => CliProfile::High,
+                        _ => CliProfile::Auto,
+                    };
+                    let profile = resolve_profile(p_sel, &hw);
+                    let channel = if cmb_channel.selection().unwrap_or(0) == 1 {
+                        UpdateChannel::Beta
+                    } else {
+                        UpdateChannel::Stable
+                    };
+                    let mc_dir = resolve_mc_dir(kind, INSTANCE_NAME);
+                    let output_path = default_debug_bundle_path();
+                    let logs_snapshot = log_lines.borrow().clone();
+
+                    match create_debug_bundle(&DebugBundleRequest {
+                        installer_version: env!("CARGO_PKG_VERSION"),
+                        installer_variant: "legacy-gui",
+                        hw: &hw,
+                        target_launcher: kind,
+                        selected_profile: profile,
+                        update_channel: channel,
+                        detected_launchers: &detected,
+                        mc_dir: &mc_dir,
+                        installer_logs: &logs_snapshot,
+                        output_path: &output_path,
+                    }) {
+                        Ok(summary) => {
+                            let msg = format!(
+                                "Debugger: отчёт сохранён в {} ({} файлов, {} байт).",
+                                summary.zip_path.display(),
+                                summary.included_files.len(),
+                                summary.bytes_written
+                            );
+                            append_log(&msg);
+                            open_in_explorer(&summary.zip_path);
+                            nwg::modal_info_message(&*window_h, "Debugger", &msg);
+                        }
+                        Err(e) => {
+                            let msg = format!("Debugger: ошибка сбора отчёта: {e}");
+                            append_log(&msg);
+                            nwg::modal_error_message(&*window_h, "Debugger", &msg);
+                        }
+                    }
                 }
             }
             nwg::Event::OnNotice => {

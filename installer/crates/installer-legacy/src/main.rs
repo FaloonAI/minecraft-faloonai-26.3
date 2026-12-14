@@ -1,6 +1,9 @@
 mod gui;
 
 use clap::Parser;
+use faloonai_core::debugger::{
+    create_debug_bundle, default_debug_bundle_path, DebugBundleRequest,
+};
 use faloonai_core::hardware;
 use faloonai_core::launchers::{
     configure_launcher_instance, detect_available_launchers, install_freesm_launcher,
@@ -14,6 +17,7 @@ use faloonai_core::updater::{check_for_updates, self_update_from_url};
 use faloonai_core::{CliLauncher, CliProfile, UpdateChannel, INSTANCE_NAME};
 use std::env;
 use std::io::{self, Write};
+use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -45,12 +49,18 @@ pub struct CliArgs {
 
     #[arg(long)]
     pub no_system_opt: bool,
+
+    #[arg(long)]
+    pub debug_bundle: bool,
+
+    #[arg(long)]
+    pub debug_out: Option<PathBuf>,
 }
 
 fn main() {
     let args = CliArgs::parse();
 
-    if args.headless || args.dry_run || args.check_update {
+    if args.headless || args.dry_run || args.check_update || args.debug_bundle {
         if let Err(e) = run_cli(&args) {
             eprintln!("Ошибка: {e}");
             std::process::exit(1);
@@ -98,6 +108,38 @@ fn run_cli(args: &CliArgs) -> Result<(), String> {
         .channel
         .unwrap_or_else(|| read_installed_channel(kind, INSTANCE_NAME));
     let installed_ver = read_installed_pack_version(kind, INSTANCE_NAME);
+
+    if args.debug_bundle {
+        let mc_dir = resolve_mc_dir(kind, INSTANCE_NAME);
+        let output_path = args
+            .debug_out
+            .clone()
+            .unwrap_or_else(default_debug_bundle_path);
+        let logs = vec![format!(
+            "CLI debug-bundle: launcher={}, profile={}",
+            kind.display_name(),
+            profile.as_str()
+        )];
+        let summary = create_debug_bundle(&DebugBundleRequest {
+            installer_version: env!("CARGO_PKG_VERSION"),
+            installer_variant: "legacy-cli",
+            hw: &hw,
+            target_launcher: kind,
+            selected_profile: profile,
+            update_channel: channel,
+            detected_launchers: &detected,
+            mc_dir: &mc_dir,
+            installer_logs: &logs,
+            output_path: &output_path,
+        })?;
+        println!(
+            "Отчёт Debugger создан: {} ({} файлов, {} байт)",
+            summary.zip_path.display(),
+            summary.included_files.len(),
+            summary.bytes_written
+        );
+        return Ok(());
+    }
 
     if args.check_update {
         let status = check_for_updates(installed_ver.as_deref(), channel)?;

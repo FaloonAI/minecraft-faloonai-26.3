@@ -1,4 +1,7 @@
 use eframe::egui::{self, Align, Color32, Layout, Margin, RichText, Rounding, Sense, Stroke, Vec2};
+use faloonai_core::debugger::{
+    create_debug_bundle, default_debug_bundle_path, open_in_explorer, DebugBundleRequest,
+};
 use faloonai_core::hardware::{self, HardwareInfo};
 use faloonai_core::launchers::{
     configure_launcher_instance, detect_available_launchers, install_freesm_launcher,
@@ -100,6 +103,8 @@ struct InstallerApp {
     action_state: ActionState,
     logs: Vec<String>,
     update_status: Option<UpdateStatus>,
+    debug_consent: bool,
+    last_debug_zip: Option<String>,
     tx: Sender<WorkerMsg>,
     rx: Receiver<WorkerMsg>,
 }
@@ -147,6 +152,8 @@ impl InstallerApp {
             action_state: ActionState::Idle,
             logs,
             update_status: None,
+            debug_consent: false,
+            last_debug_zip: None,
             tx,
             rx,
         }
@@ -883,6 +890,74 @@ impl InstallerApp {
                         }
                     });
             });
+
+        ui.add_space(10.0);
+        ui.separator();
+        ui.add_space(8.0);
+
+        ui.label(
+            RichText::new("Debugger")
+                .size(12.5)
+                .strong()
+                .color(pal.text_primary),
+        );
+        ui.add_space(4.0);
+        ui.checkbox(
+            &mut self.debug_consent,
+            "Согласен включить в ZIP характеристики ПК, логи и конфиги Minecraft",
+        );
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let can_collect = self.debug_consent && !self.busy;
+            if ui
+                .add_enabled(can_collect, egui::Button::new("Собрать отчёт (.zip)"))
+                .clicked()
+            {
+                self.collect_debug_bundle();
+            }
+            if let Some(path) = &self.last_debug_zip {
+                ui.label(
+                    RichText::new(format!("Сохранено: {path}"))
+                        .size(11.5)
+                        .color(pal.text_secondary),
+                );
+            }
+        });
+    }
+
+    fn collect_debug_bundle(&mut self) {
+        let kind = self.current_kind();
+        let profile = resolve_profile(self.selected_profile, &self.hw);
+        let mc_dir = resolve_mc_dir(kind, INSTANCE_NAME);
+        let output_path = default_debug_bundle_path();
+
+        match create_debug_bundle(&DebugBundleRequest {
+            installer_version: env!("CARGO_PKG_VERSION"),
+            installer_variant: "modern-gui",
+            hw: &self.hw,
+            target_launcher: kind,
+            selected_profile: profile,
+            update_channel: self.channel,
+            detected_launchers: &self.detected,
+            mc_dir: &mc_dir,
+            installer_logs: &self.logs,
+            output_path: &output_path,
+        }) {
+            Ok(summary) => {
+                let path_str = summary.zip_path.display().to_string();
+                self.logs.push(format!(
+                    "Debugger: отчёт сохранён в {} ({} файлов, {} байт).",
+                    path_str,
+                    summary.included_files.len(),
+                    summary.bytes_written
+                ));
+                self.last_debug_zip = Some(path_str);
+                open_in_explorer(&summary.zip_path);
+            }
+            Err(e) => {
+                self.logs.push(format!("Debugger: ошибка сбора отчёта: {e}"));
+            }
+        }
     }
 }
 
