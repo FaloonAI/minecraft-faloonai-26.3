@@ -26,23 +26,52 @@
 
 ---
 
-## 🚀 Быстрая установка и обновление (Windows / Freesm Launcher)
+## 🚀 Быстрая установка и обновление
 
-### Способ 1 — в один клик (рекомендуется)
-1. Скачайте **[`install-client.bat`](https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.bat)**.
-2. Запустите файл двойным кликом.
+### Способ 1 — автономный `.exe`-установщик (рекомендуется)
+1. Скачайте актуальный установщик из **[GitHub Releases](https://github.com/FaloonAI/minecraft-faloonai-26.3/releases/latest)**:
+   - **`faloonai-installer.exe`** — для **Windows 10 / 11** (современный графический интерфейс и CLI).
+   - **`faloonai-installer-legacy.exe`** — для **Windows 7 / 8 / 8.1** (лёгкий Win32 GUI и CLI).
+2. Запустите файл и нажмите **«Установить сборку»** (или **«Проверить обновления»**).
 
 > [!TIP]
-> Скрипт сам скачает актуальную версию установщика, при необходимости установит **Freesm Launcher**, определит характеристики вашего ПК (ОЗУ и видеокарту) и предложит профиль (`Low`, `Balanced` или `High`), загрузит 62 мода с Modrinth CDN с проверкой `SHA-512` и настроит экземпляр.
+> Установщик работает полностью автономно:
+> - **Поддержка 7 лаунчеров:** **Freesm Launcher**, **Prism Launcher**, **Modrinth App**, **CurseForge App**, **TLauncher**, **Legacy Launcher** и стандартный `.minecraft`. Если ни один лаунчер не найден, автоматически устанавливается **Freesm Launcher** (Portable-версия).
+> - **Профили под железо:** автоматически определяет ОЗУ, CPU и GPU и выбирает профиль **`Potato`**, **`Low`**, **`Balanced`** или **`High`** (включая переключение тяжёлых модов вроде Distant Horizons / шейдеров).
+> - **Оптимизация Windows:** при включённых опциях назначает дискретную GPU для `javaw.exe` и активирует Игровой режим Windows (Game Mode).
+> - **Каналы обновлений:** поддержка веток **`Stable`** (основные релизы) и **`Beta`** (тестовые пререлизы) прямо из интерфейса установщика.
 
-### Способ 2 — через PowerShell в одну строку
+<details>
+<summary><b>⚙️ CLI-параметры автономного установщика (<code>faloonai-installer.exe</code>)</b></summary>
+
+```powershell
+# Проверка индекса и конфигурации без установки и скачивания модов
+.\faloonai-installer.exe --dry-run
+
+# Полностью автоматическая установка в консоли (headless)
+.\faloonai-installer.exe --headless --launcher freesm --profile auto --channel stable --preserve-options
+```
+
+- `--headless` — запуск в консольном режиме без GUI.
+- `--dry-run` — проверка `.mrpack` и `modrinth.index.json` без скачивания файлов.
+- `--launcher <auto|freesm|prism|modrinth|curseforge|tlauncher|legacy|minecraft>` — выбор целевого лаунчера.
+- `--profile <auto|potato|low|balanced|high>` — принудительный выбор профиля производительности.
+- `--channel <stable|beta>` — канал обновлений.
+- `--check-update` — проверить наличие новой версии сборки/установщика.
+- `--preserve-options` — сохранить существующий `options.txt`.
+- `--no-system-opt` — пропустить системные оптимизации Windows.
+
+</details>
+
+### Способ 2 — PowerShell-скрипт (legacy / без `.exe`)
+1. Скачайте **[`install-client.bat`](https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.bat)** и запустите двойным кликом, либо выполните в PowerShell:
 ```powershell
 $source = Invoke-RestMethod 'https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.ps1'
 & ([scriptblock]::Create($source.TrimStart([char]0xFEFF)))
 ```
 
 ### Способ 3 — ручной импорт `.mrpack`
-Скачайте [`FaloonAI-VanillaPlus-26.3.mrpack`](https://github.com/FaloonAI/minecraft-faloonai-26.3/releases/latest) и импортируйте архив в **Freesm Launcher** или **Prism Launcher**.
+Скачайте [`FaloonAI-VanillaPlus-26.3.mrpack`](https://github.com/FaloonAI/minecraft-faloonai-26.3/releases/latest) и импортируйте архив в **Freesm Launcher**, **Prism Launcher** или **Modrinth App**.
 
 ---
 
@@ -54,7 +83,7 @@ $source = Invoke-RestMethod 'https://raw.githubusercontent.com/FaloonAI/minecraf
 - 🛡️ **Откат:** полный снимок предыдущего экземпляра сохраняется в подпапке `.faloonai` внутри каталога экземпляров (хранятся последние **3 копии**).
 
 <details>
-<summary><b>⚙️ Продвинутые параметры CLI и нестандартные пути</b></summary>
+<summary><b>⚙️ Продвинутые параметры CLI PowerShell-установщика (<code>install-client.ps1</code>)</b></summary>
 
 ```powershell
 # Проверка архива и индекса без установки и скачивания модов
@@ -77,7 +106,7 @@ $source = Invoke-RestMethod 'https://raw.githubusercontent.com/FaloonAI/minecraf
 - `-GcMode` — режим сборщика мусора: `G1GC` (по умолчанию, максимальная стабильность), `ZGC` (`-XX:+UseZGC -XX:+AlwaysPreTouch`) или `Default` (без переопределения флагов).
 - `-JvmArgs` — произвольные аргументы JVM одной строкой (переопределяют `-GcMode`).
 - `-PreserveOptions` — принудительно сохранить `options.txt` без интерактивного вопроса.
-- `-HardwareProfile` — профиль железа: `Auto`, `Low` (2–4 ГБ RAM, DH 64, Mellow), `Balanced` (4–6 ГБ RAM, DH 128, MakeUp) или `High` (4–8 ГБ RAM, DH 192, Complementary).
+- `-HardwareProfile` — профиль железа: `Auto`, `Potato`, `Low`, `Balanced` или `High`.
 - `-Launch` — сразу запустить игру после установки.
 - `-DryRun` — проверить `.mrpack` и `modrinth.index.json` без скачивания файлов.
 
@@ -118,30 +147,21 @@ flowchart LR
 <details>
 <summary><b>🧪 Локальный запуск автотестов и CI</b></summary>
 
-GitHub Actions ([`installer.yml`](.github/workflows/installer.yml)) проверяет установщик на **Windows PowerShell 5.1** и **PowerShell 7** при каждом `push` и `pull_request`:
+GitHub Actions ([`release.yml`](.github/workflows/release.yml) / [`installer.yml`](.github/workflows/installer.yml)) проверяет тесты PowerShell и Rust-установщиков, собирает `faloonai-installer.exe` и `faloonai-installer-legacy.exe`, а при тегах с суффиксом `-beta` публикует пререлиз:
 
 ```powershell
+# Тесты PowerShell-установщика
 .\tests\install-client.Tests.ps1
+
+# Тесты и сборка Rust-установщиков
+cd installer
+cargo test --workspace
+cargo build --release --workspace
 ```
 
-Если `JAVA_HOME` не задан, тестовый скрипт автоматически ищет `java.exe` в Freesm Launcher и `PATH` (при необходимости путь можно передать через `-JavaExe`).
+Если `JAVA_HOME` не задан, `install-client.Tests.ps1` автоматически ищет `java.exe` в Freesm Launcher и `PATH` (при необходимости путь можно передать через `-JavaExe`).
 
 </details>
-
-### 🐧 Установка на Linux (Freesm / Prism / TLauncher / Legacy)
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.sh | bash
-```
-
-Для установки в конкретный лаунчер или папку `.minecraft`:
-```bash
-curl -fsSL https://raw.githubusercontent.com/FaloonAI/minecraft-faloonai-26.3/main/scripts/install-client.sh | bash -s -- --launcher tlauncher --minecraft-dir ~/.minecraft
-```
-
-### 📦 Ручная установка (TLauncher / Legacy Launcher / любой лаунчер)
-
-В каждом релизе доступен универсальный архив `FaloonAI-VanillaPlus-26.3-universal.zip` (содержит готовые `mods/`, `config/`, `resourcepacks/`, `shaderpacks/`). Распакуйте его в папку `.minecraft` и выберите профиль **Fabric Loader 0.20.1 (Minecraft 26.3)**.
 
 ---
 

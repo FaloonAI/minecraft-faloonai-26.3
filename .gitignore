@@ -3,3 +3,4 @@ dist/*.mrpack
 docs/
 *.log
 *.tmp
+installer/target/

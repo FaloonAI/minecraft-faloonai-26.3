@@ -1,0 +1,14 @@
+[package]
+name = "installer-legacy"
+version.workspace = true
+edition.workspace = true
+description = "FaloonAI Vanilla+ 26.3 Legacy Windows (Win7/8/8.1) Installer"
+
+[[bin]]
+name = "faloonai-installer-legacy"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+faloonai-core = { path = "../faloonai-core" }
+native-windows-gui = "1.0"

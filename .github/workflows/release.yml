@@ -20,6 +20,12 @@ jobs:
       - name: Verify installer tests
         shell: powershell
         run: .\tests\install-client.Tests.ps1
+      - name: Verify and build Rust installers
+        shell: powershell
+        run: |
+          cd installer
+          cargo test --workspace
+          cargo build --release --workspace
       - name: Verify release archive
         shell: powershell
         run: .\scripts\install-client.ps1 -DryRun
@@ -63,4 +69,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          gh release create $tag dist/FaloonAI-VanillaPlus-26.3.mrpack dist/FaloonAI-VanillaPlus-26.3-universal.zip --title "FaloonAI Vanilla+ 26.3 ($tag)" --generate-notes
+          $isBeta = $tag -match '-beta'
+          $args = @(
+            'release', 'create', $tag,
+            'dist/FaloonAI-VanillaPlus-26.3.mrpack',
+            'dist/FaloonAI-VanillaPlus-26.3-universal.zip',
+            'installer/target/release/faloonai-installer.exe',
+            'installer/target/release/faloonai-installer-legacy.exe',
+            '--title', "FaloonAI Vanilla+ 26.3 ($tag)",
+            '--generate-notes'
+          )
+          if ($isBeta) { $args += '--prerelease' }
+          & gh @args
